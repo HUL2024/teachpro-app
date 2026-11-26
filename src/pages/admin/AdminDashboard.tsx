@@ -605,8 +605,8 @@ function AdminsTab({
 
   async function handleCreate() {
     setError('')
-    if (!fullName.trim() || !email.trim() || password.length < 6) {
-      setError('Fill in name, email, and a password of at least 6 characters.')
+    if (!fullName.trim() || !email.trim() || password.length < 8) {
+      setError('Fill in name, email, and a password of at least 8 characters.')
       return
     }
     setSubmitting(true)
