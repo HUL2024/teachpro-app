@@ -52,8 +52,15 @@ interface AppContextValue {
   ) => void
   submitFinalAssessment: (
     courseId: string,
-    score: number
-  ) => Promise<{ passed: boolean; reset: boolean; attemptsLeft: number }>
+    score: number,
+    answers?: Record<string, number>
+  ) => Promise<{
+    passed: boolean
+    reset: boolean
+    attemptsLeft: number
+    score?: number
+    error?: string
+  }>
   requestCertificate: (
     courseId: string,
     transactionRef?: string
@@ -359,12 +366,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   async function submitFinalAssessment(
     courseId: string,
-    score: number
-  ): Promise<{ passed: boolean; reset: boolean; attemptsLeft: number }> {
+    score: number,
+    answers?: Record<string, number>
+  ): Promise<{
+    passed: boolean
+    reset: boolean
+    attemptsLeft: number
+    score?: number
+    error?: string
+  }> {
     if (!currentUser) return { passed: false, reset: false, attemptsLeft: 0 }
 
     if (!DEMO_MODE) {
-      const result = await api.submitFinalAssessmentRemote(currentUser.id, courseId, score)
+      // Live mode: the server scores the answers; the client-side score is ignored.
+      const result = await api.submitFinalAssessmentRemote(courseId, answers ?? {})
       await refreshLiveIdentity(currentUser.id)
       return result
     }
