@@ -166,6 +166,9 @@ export async function resetLearnerPassword(
       error: 'Too many attempts. Please try again in 24 hours, or contact an administrator.',
     }
   }
+  if (data === 'weak_password') {
+    return { ok: false, error: 'Password must be at least 8 characters.' }
+  }
   if (data !== 'success') {
     return { ok: false, error: 'Phone number and year of birth do not match our records.' }
   }
@@ -310,39 +313,33 @@ export async function recordQuizScoreRemote(
     .eq('course_id', courseId)
 }
 
+// The score is computed on the server (submit_final_assessment RPC) from the
+// learner's answers -- the client can no longer report its own score, and
+// the enrollment's completed/final_score columns are write-protected.
 export async function submitFinalAssessmentRemote(
-  learnerId: string,
   courseId: string,
-  score: number
-): Promise<{ passed: boolean; reset: boolean; attemptsLeft: number }> {
-  const current = await ensureEnrollmentRow(learnerId, courseId)
-  const passed = score >= 70
-  const currentAttempts = current.failedAttempts || 0
-  // Failing the final assessment never resets the course -- learners can
-  // retake it as many times as they need.
-  const reset = false
-  const attemptsLeft = 0
-
-  if (passed) {
-    await supabase!
-      .from('enrollments')
-      .update({
-        completed: true,
-        completed_at: new Date().toISOString(),
-        final_score: score,
-        failed_attempts: 0,
-      })
-      .eq('learner_id', learnerId)
-      .eq('course_id', courseId)
-  } else {
-    await supabase!
-      .from('enrollments')
-      .update({ failed_attempts: currentAttempts + 1, final_score: score })
-      .eq('learner_id', learnerId)
-      .eq('course_id', courseId)
+  answers: Record<string, number>
+): Promise<{
+  passed: boolean
+  reset: boolean
+  attemptsLeft: number
+  score?: number
+  error?: string
+}> {
+  const { data, error } = await supabase!.rpc('submit_final_assessment', {
+    p_course_id: courseId,
+    p_answers: answers,
+  })
+  if (error || !data) {
+    return {
+      passed: false,
+      reset: false,
+      attemptsLeft: 0,
+      error: error?.message || 'Could not submit your assessment. Please try again.',
+    }
   }
-
-  return { passed, reset, attemptsLeft }
+  // Failing never resets the course -- learners can retake it as often as needed.
+  return { passed: !!data.passed, reset: false, attemptsLeft: 0, score: Number(data.score) }
 }
 
 export async function requestCertificateRemote(
