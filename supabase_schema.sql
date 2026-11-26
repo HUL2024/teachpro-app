@@ -415,44 +415,15 @@ create policy "Learners can delete their own avatar"
   using (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1]);
 
 -- ============================================================
--- SEED: the first super admin
+-- FIRST SUPER ADMIN
+-- Deliberately NOT seeded here: a password committed to the repo is a
+-- password anyone can read. Instead:
+--   1. Supabase Dashboard -> Authentication -> Add User (your real email,
+--      a strong unique password).
+--   2. Then run (replace the email and name):
+--        insert into admins (id, full_name, email, role, permissions)
+--        select id, 'Your Name', email, 'super_admin',
+--               array['certificates','users','analytics','content','manage_admins']
+--        from auth.users where email = 'you@example.com';
+-- Run security-fixes.sql after this file on a fresh project.
 -- ============================================================
-do $$
-declare
-  admin_id uuid := gen_random_uuid();
-begin
-  insert into auth.users (
-    instance_id, id, aud, role, email, encrypted_password,
-    email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
-    created_at, updated_at, confirmation_token, email_change,
-    email_change_token_new, recovery_token
-  ) values (
-    '00000000-0000-0000-0000-000000000000', admin_id, 'authenticated', 'authenticated',
-    '09876545678', crypt('09090909', gen_salt('bf')),
-    now(), '{"provider":"email","providers":["email"]}', '{}',
-    now(), now(), '', '', '', ''
-  );
-
-  insert into auth.identities (
-    id, user_id, provider_id, identity_data, provider,
-    last_sign_in_at, created_at, updated_at
-  ) values (
-    gen_random_uuid(), admin_id, admin_id::text,
-    jsonb_build_object('sub', admin_id::text, 'email', 'georgeet028@gmail.com', 'email_verified', true),
-    'email', now(), now(), now()
-  );
-
-  insert into public.admins (id, full_name, email, role, permissions)
-  values (admin_id, 'Enoch T George', 'georgeet028@gmail.com', 'super_admin',
-          array['certificates', 'users', 'analytics', 'content', 'manage_admins']);
-end $$;
-
--- NOTE: direct auth.users/auth.identities inserts rely on the current
--- Supabase auth schema shape. If this seed block errors on your project
--- (auth internals occasionally change), create the account instead via
--- Supabase Dashboard -> Authentication -> Add User (with the same email
--- and password), then run just this to grant admin rights:
---   insert into admins (id, full_name, email, role, permissions)
---   select id, 'Enoch T George', email, 'super_admin',
---          array['certificates','users','analytics','content','manage_admins']
---   from auth.users where email = 'georgeet028@gmail.com';
