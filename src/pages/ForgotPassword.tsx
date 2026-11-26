@@ -54,8 +54,8 @@ export default function ForgotPassword() {
     e.preventDefault()
     setError('')
 
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters.')
+    if (newPassword.length < 8) {
+      setError('Password must be at least 8 characters.')
       return
     }
     if (newPassword !== confirmPassword) {
@@ -139,7 +139,7 @@ export default function ForgotPassword() {
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="input mt-1"
@@ -150,7 +150,7 @@ export default function ForgotPassword() {
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="input mt-1"

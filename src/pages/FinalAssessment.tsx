@@ -12,6 +12,7 @@ export default function FinalAssessment() {
 
   const [answers, setAnswers] = useState<Record<string, number>>({})
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
   const [result, setResult] = useState<{
     score: number
     passed: boolean
@@ -40,9 +41,19 @@ export default function FinalAssessment() {
     const correctCount = questions.filter((q) => answers[q.id] === q.correctIndex).length
     const score = Math.round((correctCount / questions.length) * 100)
     setSubmitting(true)
-    const outcome = await submitFinalAssessment(course!.id, score)
+    setError('')
+    const outcome = await submitFinalAssessment(course!.id, score, answers)
     setSubmitting(false)
-    setResult({ score, ...outcome })
+    if (outcome.error) {
+      setError(outcome.error)
+      return
+    }
+    setResult({
+      score: outcome.score ?? score,
+      passed: outcome.passed,
+      reset: outcome.reset,
+      attemptsLeft: outcome.attemptsLeft,
+    })
   }
 
   function handleRetry() {
@@ -88,6 +99,7 @@ export default function FinalAssessment() {
                 </div>
               ))}
             </div>
+            {error && <p className="mt-4 text-sm text-red-600">{error}</p>}
             <button
               onClick={handleSubmit}
               disabled={!allAnswered || submitting}

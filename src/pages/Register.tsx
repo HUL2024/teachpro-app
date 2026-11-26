@@ -96,7 +96,7 @@ export default function Register() {
             <input
               type="password"
               required
-              minLength={6}
+              minLength={8}
               value={form.password}
               onChange={(e) => update('password', e.target.value)}
               className="input"
