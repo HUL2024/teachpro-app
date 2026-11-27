@@ -1,10 +1,11 @@
 import { useParams, useNavigate, Navigate } from 'react-router-dom'
 import { useState } from 'react'
 import TopBar from '../components/TopBar'
+import PreviewBanner from '../components/PreviewBanner'
 import { useApp } from '../context/AppContext'
 import { CheckCircle2, XCircle, RotateCcw } from 'lucide-react'
 
-export default function FinalAssessment() {
+export default function FinalAssessment({ preview = false }: { preview?: boolean }) {
   const { courseId } = useParams()
   const navigate = useNavigate()
   const { submitFinalAssessment, enrollments, courses } = useApp()
@@ -22,14 +23,15 @@ export default function FinalAssessment() {
 
   if (!course) return <p className="p-4">Course not found.</p>
 
+  const base = preview ? `/admin/preview/${course.id}` : `/courses/${course.id}`
   const enrollment = enrollments.find((e) => e.courseId === course.id)
   const allLessonsDone =
     !!enrollment && enrollment.completedLessonIds.length >= course.lessons.length
 
   // Guard the route directly -- not just the button that links here -- so
   // typing/bookmarking the URL can't skip ahead of the lessons.
-  if (!allLessonsDone && !result) {
-    return <Navigate to={`/courses/${course.id}`} replace />
+  if (!preview && !allLessonsDone && !result) {
+    return <Navigate to={base} replace />
   }
 
   const questions = course.finalAssessment
@@ -40,6 +42,11 @@ export default function FinalAssessment() {
     // since state updates aren't visible until the next render.
     const correctCount = questions.filter((q) => answers[q.id] === q.correctIndex).length
     const score = Math.round((correctCount / questions.length) * 100)
+    if (preview) {
+      // Preview only: show the outcome locally, never send anything to the server.
+      setResult({ score, passed: score >= 70, reset: false, attemptsLeft: 0 })
+      return
+    }
     setSubmitting(true)
     setError('')
     const outcome = await submitFinalAssessment(course!.id, score, answers)
@@ -64,6 +71,7 @@ export default function FinalAssessment() {
   return (
     <div className="pb-28">
       <TopBar title="Final Assessment" back />
+      {preview && <PreviewBanner />}
       <div className="px-4 py-4">
         {!result ? (
           <>
@@ -142,14 +150,14 @@ export default function FinalAssessment() {
 
             {result.passed ? (
               <button
-                onClick={() => navigate(`/courses/${course.id}`)}
+                onClick={() => navigate(base)}
                 className="mt-4 w-full bg-brand-green text-white font-semibold py-3 rounded-lg text-sm"
               >
-                View Certificate Options
+                {preview ? 'Back to Course Preview' : 'View Certificate Options'}
               </button>
             ) : result.reset ? (
               <button
-                onClick={() => navigate(`/courses/${course.id}`)}
+                onClick={() => navigate(base)}
                 className="mt-4 w-full bg-navy text-white font-semibold py-3 rounded-lg text-sm"
               >
                 Start Course Over

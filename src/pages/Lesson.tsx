@@ -2,11 +2,12 @@ import { useParams, useNavigate, Link, Navigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import TopBar from '../components/TopBar'
 import LessonContent from '../components/LessonContent'
+import PreviewBanner from '../components/PreviewBanner'
 import { useApp } from '../context/AppContext'
 import { quizUnlockInfo, formatTimeRemaining } from '../lib/lessonLock'
 import { FileText, Lightbulb, ArrowRight, Lock, CheckCircle2, XCircle, ClipboardList, Clock } from 'lucide-react'
 
-export default function Lesson() {
+export default function Lesson({ preview = false }: { preview?: boolean }) {
   const { courseId, lessonId } = useParams()
   const navigate = useNavigate()
   const { enrollments, markLessonComplete, recordQuizScore, courses } = useApp()
@@ -46,6 +47,7 @@ export default function Lesson() {
 
   if (!course || !lesson) return <p className="p-4">Lesson not found.</p>
 
+  const base = preview ? `/admin/preview/${course.id}` : `/courses/${course.id}`
   const enrollment = enrollments.find((e) => e.courseId === course.id)
 
   // Guard the route directly -- not just the lesson-list buttons -- so
@@ -54,8 +56,8 @@ export default function Lesson() {
   const priorLessonsDone = course.lessons
     .slice(0, lessonIndex)
     .every((prev) => enrollment?.completedLessonIds.includes(prev.id))
-  if (!priorLessonsDone) {
-    return <Navigate to={`/courses/${course.id}`} replace />
+  if (!preview && !priorLessonsDone) {
+    return <Navigate to={base} replace />
   }
 
   const alreadyDone = enrollment?.completedLessonIds.includes(lesson.id)
@@ -65,16 +67,16 @@ export default function Lesson() {
   const storedScore = enrollment?.quizScores[lesson.id]
   const alreadyPassed = storedScore !== undefined && storedScore >= 70
   const hasQuiz = lesson.quizzes.length > 0
-  const quizLock = quizUnlockInfo(enrollment, course, lessonIndex)
+  const quizLock = preview ? { locked: false as const } : quizUnlockInfo(enrollment, course, lessonIndex)
   const passedThisSession = submitted && sessionScore !== null && sessionScore >= 70
-  const canContinue = !hasQuiz || alreadyPassed || passedThisSession || alreadyDone
+  const canContinue = preview || !hasQuiz || alreadyPassed || passedThisSession || alreadyDone
 
   const allAnswered = lesson.quizzes.every((q) => answers[q.id] !== undefined)
 
   function handleSubmitQuiz() {
     const correctCount = lesson!.quizzes.filter((q) => answers[q.id] === q.correctIndex).length
     const score = Math.round((correctCount / lesson!.quizzes.length) * 100)
-    recordQuizScore(course!.id, lesson!.id, score, answers)
+    if (!preview) recordQuizScore(course!.id, lesson!.id, score, answers)
     setSessionScore(score)
     setSubmitted(true)
   }
@@ -94,11 +96,11 @@ export default function Lesson() {
 
   function completeAndAdvance() {
     if (!canContinue) return
-    markLessonComplete(course!.id, lesson!.id)
+    if (!preview) markLessonComplete(course!.id, lesson!.id)
     if (nextLesson) {
-      navigate(`/courses/${course!.id}/lessons/${nextLesson.id}`)
+      navigate(`${base}/lessons/${nextLesson.id}`)
     } else {
-      navigate(`/courses/${course!.id}/final-assessment`)
+      navigate(`${base}/final-assessment`)
     }
   }
 
@@ -107,6 +109,7 @@ export default function Lesson() {
     return (
       <div className="pb-28">
         <TopBar title="Lesson Quiz" />
+        {preview && <PreviewBanner />}
         <div className="px-4 py-4">
           <h1 className="text-base font-bold text-navy mb-1">{lesson.title}</h1>
           <p className="text-xs text-gray-500 mb-4">
@@ -199,6 +202,7 @@ export default function Lesson() {
   return (
     <div className="pb-28">
       <TopBar title={`Lesson ${lessonIndex + 1} of ${course.lessons.length}`} back />
+      {preview && <PreviewBanner />}
 
       <div className="px-4 py-4">
         <h1 className="text-lg font-bold text-navy">{lesson.title}</h1>
@@ -288,13 +292,13 @@ export default function Lesson() {
             </>
           ) : (
             <>
-              {alreadyDone ? 'Continue' : 'Mark Complete & Continue'}
+              {alreadyDone || preview ? 'Continue' : 'Mark Complete & Continue'}
               <ArrowRight size={16} />
             </>
           )}
         </button>
 
-        <Link to={`/courses/${course.id}`} className="block text-center text-xs text-gray-400 mt-3">
+        <Link to={base} className="block text-center text-xs text-gray-400 mt-3">
           Back to course overview
         </Link>
       </div>
