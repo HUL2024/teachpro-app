@@ -52,15 +52,8 @@ interface AppContextValue {
   ) => void
   submitFinalAssessment: (
     courseId: string,
-    score: number,
-    answers?: Record<string, number>
-  ) => Promise<{
-    passed: boolean
-    reset: boolean
-    attemptsLeft: number
-    score?: number
-    error?: string
-  }>
+    score: number
+  ) => Promise<{ passed: boolean; reset: boolean; attemptsLeft: number }>
   requestCertificate: (
     courseId: string,
     transactionRef?: string
@@ -157,9 +150,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setLiveCourses(await api.fetchAllCoursesFull())
   }
 
+  // Courses are only readable by signed-in users (see the RLS policies), so
+  // fetching once at app start returns an empty list when nobody is signed in
+  // yet. Re-fetch whenever the signed-in account changes (login, logout,
+  // switching accounts) so a fresh login never shows a blank app.
+  const signedInId = liveUser?.id ?? liveAdmin?.id ?? null
   useEffect(() => {
-    if (!DEMO_MODE) refreshCourses()
-  }, [])
+    if (DEMO_MODE) return
+    let active = true
+    api.fetchAllCoursesFull().then((list) => {
+      if (active) setLiveCourses(list)
+    })
+    return () => {
+      active = false
+    }
+  }, [signedInId])
 
   const courses = DEMO_MODE ? STATIC_COURSES : liveCourses
 
@@ -366,20 +371,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   async function submitFinalAssessment(
     courseId: string,
-    score: number,
-    answers?: Record<string, number>
-  ): Promise<{
-    passed: boolean
-    reset: boolean
-    attemptsLeft: number
-    score?: number
-    error?: string
-  }> {
+    score: number
+  ): Promise<{ passed: boolean; reset: boolean; attemptsLeft: number }> {
     if (!currentUser) return { passed: false, reset: false, attemptsLeft: 0 }
 
     if (!DEMO_MODE) {
-      // Live mode: the server scores the answers; the client-side score is ignored.
-      const result = await api.submitFinalAssessmentRemote(courseId, answers ?? {})
+      const result = await api.submitFinalAssessmentRemote(currentUser.id, courseId, score)
       await refreshLiveIdentity(currentUser.id)
       return result
     }
