@@ -28,6 +28,7 @@ import {
   UploadCloud,
   ShieldCheck,
   CheckCircle2,
+  Eye,
 } from 'lucide-react'
 
 type Tab = 'courses' | 'certificates' | 'users' | 'analytics' | 'admins'
@@ -788,6 +789,7 @@ function CoursesTab({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const navigate = useNavigate()
 
   if (demoMode) {
     return (
@@ -842,13 +844,22 @@ function CoursesTab({
               {c.lessons.length} lesson{c.lessons.length === 1 ? '' : 's'} · {c.finalAssessment.length} final
               question{c.finalAssessment.length === 1 ? '' : 's'}
             </p>
-            <button
-              onClick={() => setSelectedId(c.id)}
-              className="mt-3 flex items-center gap-1 text-xs text-navy font-semibold"
-            >
-              <Pencil size={12} />
-              Update Course
-            </button>
+            <div className="mt-3 flex items-center gap-4">
+              <button
+                onClick={() => setSelectedId(c.id)}
+                className="flex items-center gap-1 text-xs text-navy font-semibold"
+              >
+                <Pencil size={12} />
+                Update Course
+              </button>
+              <button
+                onClick={() => navigate(`/admin/preview/${c.id}`)}
+                className="flex items-center gap-1 text-xs text-brand-green font-semibold"
+              >
+                <Eye size={12} />
+                Preview as learner
+              </button>
+            </div>
           </div>
         ))}
       </div>
@@ -934,6 +945,7 @@ function CourseEditor({
   const [addingQuestion, setAddingQuestion] = useState(false)
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
   const [showBulkImport, setShowBulkImport] = useState(false)
+  const navigate = useNavigate()
 
   async function handleBulkImport(result: { lessons: ParsedLesson[]; finalAssessment: ParsedQuestion[] }) {
     let nextLessonPosition = course.lessons.length + 1
@@ -1017,9 +1029,18 @@ function CourseEditor({
 
   return (
     <div className="space-y-6">
-      <button onClick={onBack} className="text-xs text-gray-400 font-medium">
-        ← Back to Courses
-      </button>
+      <div className="flex items-center justify-between max-w-2xl">
+        <button onClick={onBack} className="text-xs text-gray-400 font-medium">
+          ← Back to Courses
+        </button>
+        <button
+          onClick={() => navigate(`/admin/preview/${course.id}`)}
+          className="flex items-center gap-1 text-xs text-brand-green font-semibold"
+        >
+          <Eye size={12} />
+          Preview as learner
+        </button>
+      </div>
 
       <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm max-w-2xl">
         {editingDetails ? (
