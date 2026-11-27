@@ -17,6 +17,7 @@ import About from './pages/About'
 import Terms from './pages/Terms'
 import Privacy from './pages/Privacy'
 import AdminDashboard from './pages/admin/AdminDashboard'
+import AdminCoursePreview from './pages/admin/AdminCoursePreview'
 import UpdateChecker from './components/UpdateChecker'
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -61,6 +62,15 @@ function AdminProtected({ children }: { children: React.ReactNode }) {
   if (!currentAdmin && currentUser) return <Navigate to="/" replace />
   if (!currentAdmin) return <Navigate to="/login" replace />
   return <div className="min-h-screen bg-[#f5f7fa]">{children}</div>
+}
+
+// Admin "Preview as learner" screens: phone-width, read-only, admin-only.
+function PreviewShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AdminProtected>
+      <div className="max-w-md mx-auto min-h-screen bg-[#f5f7fa] relative shadow-lg">{children}</div>
+    </AdminProtected>
+  )
 }
 
 // If an admin account lands on the root URL (e.g. reopening the app with an
@@ -172,6 +182,30 @@ function AppRoutes() {
           <AdminProtected>
             <AdminDashboard />
           </AdminProtected>
+        }
+      />
+      <Route
+        path="/admin/preview/:courseId"
+        element={
+          <PreviewShell>
+            <AdminCoursePreview />
+          </PreviewShell>
+        }
+      />
+      <Route
+        path="/admin/preview/:courseId/lessons/:lessonId"
+        element={
+          <PreviewShell>
+            <Lesson preview />
+          </PreviewShell>
+        }
+      />
+      <Route
+        path="/admin/preview/:courseId/final-assessment"
+        element={
+          <PreviewShell>
+            <FinalAssessment preview />
+          </PreviewShell>
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />
