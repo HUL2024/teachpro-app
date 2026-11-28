@@ -105,3 +105,28 @@ export function computeBadges(enrollments: Enrollment[], streak: StreakInfo, cer
 export function countIssuedCertificates(certRequests: { courseId: string; status: string }[]): number {
   return new Set(certRequests.filter((r) => r.status === 'issued').map((r) => r.courseId)).size
 }
+
+// Ring colour around the learner's photo once they hold a certificate.
+export const TIER_RING: Record<CertTier, string> = {
+  0: '',
+  1: 'ring-orange-400',
+  2: 'ring-slate-400',
+  3: 'ring-gold',
+}
+
+// How many courses a learner can have in progress at the same time.
+// Without a certificate: 2. Each certificate level unlocks more.
+export function activeCourseLimit(tier: CertTier): number {
+  if (tier === 3) return Infinity
+  if (tier === 2) return 6
+  if (tier === 1) return 4
+  return 2
+}
+
+export function activeCourseCount(enrollments: { completed: boolean }[]): number {
+  return enrollments.filter((e) => !e.completed).length
+}
+
+export function describeLimit(limit: number): string {
+  return limit === Infinity ? 'Study unlimited courses at once' : `Study up to ${limit} courses at once`
+}
