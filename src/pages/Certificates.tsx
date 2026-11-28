@@ -1,9 +1,9 @@
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useState } from 'react'
 import TopBar from '../components/TopBar'
 import { toDriveDownloadUrl } from '../lib/driveLink'
 import { useApp } from '../context/AppContext'
-import { Award, Clock, Download, Eye, Phone } from 'lucide-react'
+import { Award, BookOpen, Clock, Download, Eye, Lock, Phone } from 'lucide-react'
 
 export default function Certificates() {
   const location = useLocation()
@@ -45,9 +45,55 @@ export default function Certificates() {
       <TopBar title="Certificates" />
       <div className="px-4 py-4 space-y-3">
         {completed.length === 0 && (
-          <p className="text-sm text-gray-400 text-center mt-10">
-            Complete a course to become eligible for a certificate.
-          </p>
+          <div className="flex flex-col min-h-[calc(100dvh-9.5rem)] -my-4 py-4">
+            <div className="text-center pt-4">
+              <h2 className="text-lg font-bold text-navy">No certificates yet</h2>
+              <p className="text-sm text-gray-500 mt-1">
+                Complete a course to become eligible for a certificate.
+              </p>
+            </div>
+
+            {/* Locked certificate preview */}
+            <div className="relative mt-6 mx-auto w-full">
+              <div className="rounded-2xl bg-white border-2 border-gold/40 shadow-lg p-5 text-center opacity-60 blur-[1.5px] select-none">
+                <div className="border border-gold/40 rounded-xl py-6 px-3">
+                  <Award size={36} className="text-gold mx-auto" />
+                  <p className="text-[10px] tracking-[0.25em] text-gray-400 mt-3">
+                    CERTIFICATE OF COMPLETION
+                  </p>
+                  <p className="text-xs text-gray-400 mt-3">This is to certify that</p>
+                  <p className="text-lg font-semibold text-navy mt-1">Your Name Here</p>
+                  <div className="h-px bg-gray-200 w-2/3 mx-auto mt-2" />
+                  <p className="text-xs text-gray-400 mt-3">has successfully completed</p>
+                  <p className="text-sm font-medium text-navy mt-1">Your Course Title</p>
+                  <div className="flex justify-between items-end mt-6 px-4">
+                    <div className="h-px bg-gray-300 w-16" />
+                    <div className="h-8 w-8 rounded-full border-2 border-gold/60" />
+                    <div className="h-px bg-gray-300 w-16" />
+                  </div>
+                </div>
+              </div>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <div className="bg-navy text-white rounded-full p-4 shadow-xl">
+                  <Lock size={26} />
+                </div>
+                <p className="mt-3 text-xs font-semibold text-navy bg-white/90 rounded-full px-3 py-1 shadow">
+                  Locked — finish a course to unlock
+                </p>
+              </div>
+            </div>
+
+            {/* Call to action pinned to the bottom */}
+            <div className="mt-auto pt-6">
+              <Link
+                to="/courses"
+                className="w-full bg-brand-green text-white font-semibold py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform"
+              >
+                <BookOpen size={18} />
+                Browse Courses
+              </Link>
+            </div>
+          </div>
         )}
 
         {completed.map((e) => {
