@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
 import * as api from '../../lib/supabaseApi'
+import { fetchAllFeedbackAdmin, type AdminFeedbackRow } from '../../lib/feedback'
 import type { Course, Lesson } from '../../lib/types'
 import LessonContent from '../../components/LessonContent'
 import {
@@ -461,16 +462,39 @@ function UsersTab({ demoMode, isSuperAdmin }: { demoMode: boolean; isSuperAdmin:
 function AnalyticsTab({ demoMode, courses }: { demoMode: boolean; courses: Course[] }) {
   const [learners, setLearners] = useState<api.AdminLearnerRow[]>([])
   const [enrollments, setEnrollments] = useState<api.AdminEnrollmentRow[]>([])
+  const [feedback, setFeedback] = useState<AdminFeedbackRow[]>([])
   const [loading, setLoading] = useState(!demoMode)
 
   useEffect(() => {
     if (demoMode) return
-    Promise.all([api.fetchAllLearnersAdmin(), api.fetchAllEnrollmentsAdmin()]).then(([l, e]) => {
+    Promise.all([
+      api.fetchAllLearnersAdmin(),
+      api.fetchAllEnrollmentsAdmin(),
+      fetchAllFeedbackAdmin(),
+    ]).then(([l, e, f]) => {
       setLearners(l)
       setEnrollments(e)
+      setFeedback(f)
       setLoading(false)
     })
   }, [demoMode])
+
+  // Average rating and number of ratings per course.
+  const ratingPerCourse = useMemo(() => {
+    return courses
+      .map((c) => {
+        const rows = feedback.filter((f) => f.courseId === c.id)
+        const avg = rows.length ? rows.reduce((sum, r) => sum + r.rating, 0) / rows.length : 0
+        return { id: c.id, title: c.title, count: rows.length, avg }
+      })
+      .filter((r) => r.count > 0)
+      .sort((a, b) => b.avg - a.avg)
+  }, [feedback, courses])
+
+  const recentComments = useMemo(
+    () => feedback.filter((f) => f.comment.trim()).slice(0, 10),
+    [feedback]
+  )
 
   const perCourse = useMemo(() => {
     return courses.map((c) => {
@@ -518,6 +542,50 @@ function AnalyticsTab({ demoMode, courses }: { demoMode: boolean; courses: Cours
           ))}
           {perCourse.length === 0 && (
             <p className="text-sm text-gray-400 text-center py-6">No course data yet.</p>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold text-navy mb-2">Course Ratings</h3>
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100">
+          {ratingPerCourse.map((r) => (
+            <div key={r.id} className="flex items-center justify-between px-4 py-3">
+              <p className="text-sm text-navy">{r.title}</p>
+              <p className="text-xs text-gray-500 shrink-0 ml-3">
+                <span className="font-semibold text-navy">★ {r.avg.toFixed(1)}</span> · {r.count} rating
+                {r.count === 1 ? '' : 's'}
+              </p>
+            </div>
+          ))}
+          {ratingPerCourse.length === 0 && (
+            <p className="text-sm text-gray-400 text-center py-6">No ratings yet.</p>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <h3 className="text-sm font-semibold text-navy mb-2">Recent Comments</h3>
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm divide-y divide-gray-100">
+          {recentComments.map((f) => {
+            const learner = learners.find((l) => l.id === f.learnerId)
+            const course = courses.find((c) => c.id === f.courseId)
+            return (
+              <div key={`${f.learnerId}-${f.courseId}`} className="px-4 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-navy">{learner?.fullName || 'Learner'}</p>
+                  <p className="text-xs text-gold shrink-0">
+                    {'★'.repeat(f.rating)}
+                    <span className="text-gray-300">{'★'.repeat(5 - f.rating)}</span>
+                  </p>
+                </div>
+                <p className="text-[11px] text-gray-400">{course?.title || 'Course'}</p>
+                <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap">{f.comment}</p>
+              </div>
+            )
+          })}
+          {recentComments.length === 0 && (
+            <p className="text-sm text-gray-400 text-center py-6">No comments yet.</p>
           )}
         </div>
       </div>
