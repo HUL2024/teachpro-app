@@ -102,7 +102,11 @@ export default function Profile() {
             ) : updateResult.status === 'up_to_date' ? (
               <>
                 <h2 className="text-lg font-bold text-navy mb-1">You're up to date</h2>
-                <p className="text-sm text-gray-500">TeachPro version {updateResult.current} is the latest.</p>
+                <p className="text-sm text-gray-500">
+                  {updateResult.current
+                    ? `TeachPro version ${updateResult.current} is the latest.`
+                    : 'You have the latest version of TeachPro.'}
+                </p>
               </>
             ) : (
               <>
