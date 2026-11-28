@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import TopBar from '../components/TopBar'
 import LessonContent from '../components/LessonContent'
 import PreviewBanner from '../components/PreviewBanner'
+import LessonNotes from '../components/LessonNotes'
 import { useApp } from '../context/AppContext'
 import { quizUnlockInfo, formatTimeRemaining } from '../lib/lessonLock'
 import { FileText, Lightbulb, ArrowRight, Lock, CheckCircle2, XCircle, ClipboardList, Clock } from 'lucide-react'
@@ -250,6 +251,8 @@ export default function Lesson({ preview = false }: { preview?: boolean }) {
             ))}
           </div>
         )}
+
+        {!preview && <LessonNotes courseId={course.id} lessonId={lesson.id} />}
 
         {hasQuiz && (alreadyPassed || passedThisSession) && (
           <div className="mt-5 bg-green-50 border border-green-200 rounded-2xl p-4 flex items-center gap-2">

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import TopBar from '../components/TopBar'
 import { useApp } from '../context/AppContext'
+import BadgesGrid from '../components/BadgesGrid'
 import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu } from 'lucide-react'
 
 export default function Profile() {
@@ -102,7 +103,9 @@ export default function Profile() {
           <p className="text-xs text-gray-400">{currentUser.phone}</p>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-3">
+        <BadgesGrid />
+
+        <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-3 mt-4">
           <Row label="Full Name" value={form.fullName} editing={editing} onChange={(v) => setForm((f) => ({ ...f, fullName: v }))} />
           <Row label="Phone" value={form.phone} editing={editing} onChange={(v) => setForm((f) => ({ ...f, phone: v }))} />
           <Row label="School" value={form.school} editing={editing} onChange={(v) => setForm((f) => ({ ...f, school: v }))} />

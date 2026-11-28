@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import TopBar from '../components/TopBar'
 import LessonContent from '../components/LessonContent'
+import RateCourse from '../components/RateCourse'
 import { useApp } from '../context/AppContext'
 import { quizUnlockInfo, formatTimeRemaining } from '../lib/lessonLock'
 import {
@@ -282,6 +283,7 @@ export default function CourseDetail() {
                 )}
               </div>
             </div>
+            {completedCount >= 1 && <RateCourse courseId={course.id} />}
           </>
         )}
       </div>

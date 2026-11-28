@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import TopBar from '../components/TopBar'
 import { useApp } from '../context/AppContext'
+import { Bookmark, ChevronRight } from 'lucide-react'
 
 export default function MyLearning() {
   const { enrollments, courses } = useApp()
@@ -11,6 +12,18 @@ export default function MyLearning() {
     <div className="pb-24">
       <TopBar title="My Learning" />
       <div className="px-4 py-4">
+        <Link
+          to="/notes"
+          className="flex items-center gap-3 bg-white rounded-xl p-3 shadow-sm border border-gray-100 mb-6"
+        >
+          <Bookmark size={18} className="text-gold shrink-0" />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-navy">Notes & Bookmarks</p>
+            <p className="text-xs text-gray-400">Your saved lessons and personal notes</p>
+          </div>
+          <ChevronRight size={16} className="text-gray-300" />
+        </Link>
+
         <Section title="In Progress" empty="No courses in progress.">
           {inProgress.map((e) => {
             const c = courses.find((c) => c.id === e.courseId)
