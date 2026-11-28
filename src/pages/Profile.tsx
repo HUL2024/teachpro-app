@@ -86,6 +86,19 @@ export default function Profile() {
                   UPDATE NOW
                 </a>
               </>
+            ) : updateResult.status === 'reload' ? (
+              <>
+                <h2 className="text-lg font-bold text-navy mb-1">New version available</h2>
+                <p className="text-sm text-gray-500 mb-5">
+                  A newer version of TeachPro is ready. Reload to get the latest changes.
+                </p>
+                <button
+                  onClick={() => window.location.reload()}
+                  className="block w-full bg-brand-green text-white font-semibold py-3 rounded-lg text-sm"
+                >
+                  RELOAD NOW
+                </button>
+              </>
             ) : updateResult.status === 'up_to_date' ? (
               <>
                 <h2 className="text-lg font-bold text-navy mb-1">You're up to date</h2>

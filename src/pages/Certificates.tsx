@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import TopBar from '../components/TopBar'
 import { toDriveDownloadUrl } from '../lib/driveLink'
 import { useApp } from '../context/AppContext'
@@ -10,8 +10,22 @@ import { ArrowRight, Award, BookOpen, Clock, Download, Eye, Lock, Phone } from '
 
 export default function Certificates() {
   const location = useLocation()
-  const { enrollments, certRequests, requestCertificate, courses } = useApp()
+  const { enrollments, certRequests, requestCertificate, courses, refreshLearner } = useApp()
   const preselectCourseId = (location.state as { courseId?: string } | null)?.courseId
+
+  // Always show current data: re-fetch the learner's enrollments and
+  // certificate requests whenever this page opens and whenever they come back
+  // to the app, instead of relying on what was loaded at login.
+  const refreshRef = useRef(refreshLearner)
+  refreshRef.current = refreshLearner
+  useEffect(() => {
+    refreshRef.current()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshRef.current()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
 
   const [showPayFor, setShowPayFor] = useState<string | null>(preselectCourseId || null)
   const [txnRef, setTxnRef] = useState('')
