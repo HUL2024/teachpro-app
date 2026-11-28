@@ -391,7 +391,7 @@ export async function requestCertificateRemote(
 export async function fetchAllCoursesFull(): Promise<Course[]> {
   const [{ data: courseRows }, { data: lessonRows }, { data: quizRows }, { data: faRows }] =
     await Promise.all([
-      supabase!.from('courses').select('*').order('created_at', { ascending: true }),
+      loadCourseRows(),
       supabase!.from('lessons').select('*').order('position', { ascending: true }),
       supabase!.from('quizzes').select('*').order('position', { ascending: true }),
       supabase!
@@ -449,6 +449,29 @@ export async function fetchAllCoursesFull(): Promise<Course[]> {
       finalAssessment,
     }
   })
+}
+
+// Courses are shown in the order admins chose (sort_order), oldest first for
+// ties. If the sort_order column hasn't been added yet (add-course-ordering.sql
+// not run), fall back to creation order instead of showing no courses at all.
+async function loadCourseRows() {
+  const ordered = await supabase!
+    .from('courses')
+    .select('*')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+  if (!ordered.error) return ordered
+  return supabase!.from('courses').select('*').order('created_at', { ascending: true })
+}
+
+// Saves a new display order: the first id in the list is shown first.
+export async function reorderCourses(orderedIds: string[]): Promise<{ ok: boolean; error?: string }> {
+  const results = await Promise.all(
+    orderedIds.map((id, index) => supabase!.from('courses').update({ sort_order: index }).eq('id', id))
+  )
+  const failed = results.find((r) => r.error)
+  if (failed?.error) return { ok: false, error: failed.error.message }
+  return { ok: true }
 }
 
 function slugify(title: string) {
