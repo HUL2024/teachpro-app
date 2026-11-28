@@ -5,7 +5,8 @@ import { useApp } from '../context/AppContext'
 import BadgesGrid from '../components/BadgesGrid'
 import { useCertificateStatus } from '../lib/useCertificateStatus'
 import { TIER_RING } from '../lib/streaks'
-import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu, Settings } from 'lucide-react'
+import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu, Settings, RefreshCw } from 'lucide-react'
+import { checkForUpdate, type UpdateCheckResult } from '../lib/checkForUpdate'
 
 export default function Profile() {
   const { currentUser, updateProfile, uploadAvatar, logOut, demoMode } = useApp()
@@ -17,6 +18,7 @@ export default function Profile() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [uploadingPhoto, setUploadingPhoto] = useState(false)
   const [photoError, setPhotoError] = useState('')
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | 'checking' | null>(null)
   const [form, setForm] = useState({
     fullName: currentUser?.fullName || '',
     phone: currentUser?.phone || '',
@@ -58,8 +60,51 @@ export default function Profile() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  async function runUpdateCheck() {
+    setUpdateResult('checking')
+    setUpdateResult(await checkForUpdate())
+  }
+
   return (
     <div className="pb-24">
+      {updateResult && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm p-6 text-center shadow-xl">
+            {updateResult === 'checking' ? (
+              <p className="text-sm text-gray-500">Checking for updates…</p>
+            ) : updateResult.status === 'available' ? (
+              <>
+                <p className="text-xs text-gray-400 mb-1">
+                  Current version: {updateResult.current} · Latest version: {updateResult.version}
+                </p>
+                <h2 className="text-lg font-bold text-navy mb-1">New update available</h2>
+                <p className="text-sm text-gray-500 mb-5">{updateResult.notes}</p>
+                <a
+                  href={updateResult.downloadUrl}
+                  className="block w-full bg-brand-green text-white font-semibold py-3 rounded-lg text-sm"
+                >
+                  UPDATE NOW
+                </a>
+              </>
+            ) : updateResult.status === 'up_to_date' ? (
+              <>
+                <h2 className="text-lg font-bold text-navy mb-1">You're up to date</h2>
+                <p className="text-sm text-gray-500">TeachPro version {updateResult.current} is the latest.</p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-lg font-bold text-navy mb-1">Couldn't check for updates</h2>
+                <p className="text-sm text-gray-500">{updateResult.message}</p>
+              </>
+            )}
+            {updateResult !== 'checking' && (
+              <button onClick={() => setUpdateResult(null)} className="mt-4 text-xs text-gray-400 font-medium">
+                Close
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       <TopBar
         title="Profile"
         right={
@@ -73,6 +118,16 @@ export default function Profile() {
                 <MenuLink to="/about" icon={Info} label="About TeachPro" onClick={() => setMenuOpen(false)} />
                 <MenuLink to="/terms" icon={FileText} label="Terms & Conditions" onClick={() => setMenuOpen(false)} />
                 <MenuLink to="/privacy" icon={Shield} label="Privacy Policy" onClick={() => setMenuOpen(false)} />
+                <button
+                  onClick={() => {
+                    setMenuOpen(false)
+                    runUpdateCheck()
+                  }}
+                  className="w-full flex items-center gap-3 px-4 py-3 text-sm text-navy hover:bg-gray-50 border-t border-gray-100"
+                >
+                  <RefreshCw size={16} className="text-gray-400" />
+                  Check for Updates
+                </button>
               </div>
             )}
           </div>
