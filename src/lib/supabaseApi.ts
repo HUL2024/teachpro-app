@@ -117,7 +117,32 @@ export const BANNED_REGISTER_MESSAGE =
 export const BANNED_LOGIN_MESSAGE =
   'Your account has been banned for breaking the TeachPro Terms & Conditions. You can no longer log in or register with this phone number. If you think this is a mistake, contact an administrator at +231 88 852 4563.'
 
+export const DISABLED_LOGIN_MESSAGE =
+  'This account has been disabled by an administrator. Contact an administrator at +231 88 852 4563.'
+
+export const LOGIN_NOTICE_KEY = 'teachpro_login_notice'
+
+// While a login is being checked, the app's session listener must stay out of
+// the way: it would otherwise sign a disabled/banned person out first, leaving
+// the login check with nothing to read and no message to show.
+let loginInFlight = false
+export function isLoginInFlight() {
+  return loginInFlight
+}
+
 export async function logIn(
+  phoneOrEmail: string,
+  password: string
+): Promise<{ ok: boolean; error?: string; userId?: string; welcomeBack?: boolean }> {
+  loginInFlight = true
+  try {
+    return await logInInner(phoneOrEmail, password)
+  } finally {
+    loginInFlight = false
+  }
+}
+
+async function logInInner(
   phoneOrEmail: string,
   password: string
 ): Promise<{ ok: boolean; error?: string; userId?: string; welcomeBack?: boolean }> {
@@ -134,10 +159,7 @@ export async function logIn(
     }
     if (identity.learner.isDisabled) {
       await supabase!.auth.signOut()
-      return {
-        ok: false,
-        error: 'This account has been disabled by an administrator. Contact an administrator at +231 88 852 4563.',
-      }
+      return { ok: false, error: DISABLED_LOGIN_MESSAGE }
     }
     // A suspended account simply comes back to life when its owner logs in.
     if (identity.learner.accountStatus === 'suspended') {
