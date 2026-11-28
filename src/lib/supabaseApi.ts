@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import type { ContinueCourse } from './continueCourse'
 import type { Learner, AdminAccount, Enrollment, CertificateRequest, Course } from './types'
 import { phoneToAuthEmail, loginInputToAuthEmail, normalizePhoneDigits } from './phoneAuth'
 
@@ -330,6 +331,22 @@ export async function fetchEnrollments(learnerId: string): Promise<Enrollment[]>
   const { data, error } = await supabase!.from('enrollments').select('*').eq('learner_id', learnerId)
   if (error || !data) return []
   return data.map(rowToEnrollment)
+}
+
+// Asks the server which open course the learner is furthest along in
+// (see add-continue-course.sql). Returns null when they have no open course.
+// Throws if the call fails so the caller can fall back to its local copy.
+export async function fetchContinueCourse(): Promise<ContinueCourse | null> {
+  const { data, error } = await supabase!.rpc('get_continue_course')
+  if (error) throw error
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row) return null
+  return {
+    courseId: row.course_id,
+    completedLessons: row.completed_lessons,
+    totalLessons: row.total_lessons,
+    progressPct: row.progress_pct,
+  }
 }
 
 export async function fetchCertRequests(learnerId: string): Promise<CertificateRequest[]> {
