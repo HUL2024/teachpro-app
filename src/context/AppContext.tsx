@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode, useRef } from 'react'
 import { certificateTier, countIssuedCertificates, activeCourseLimit } from '../lib/streaks'
 import { DEMO_MODE, supabase } from '../lib/supabase'
 import * as api from '../lib/supabaseApi'
@@ -71,7 +71,7 @@ interface AppContextValue {
   cancelAccountDeletion: () => Promise<{ ok: boolean; error?: string }>
   updateProfile: (patch: Partial<Learner>) => void
   uploadAvatar: (file: File) => Promise<{ ok: boolean; error?: string }>
-  enroll: (courseId: string) => void
+  enroll: (courseId: string) => Promise<{ ok: boolean; error?: string }>
   markLessonComplete: (courseId: string, lessonId: string) => void
   recordQuizScore: (
     courseId: string,
@@ -417,37 +417,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return { ok: true }
   }
 
-  function enroll(courseId: string) {
-    if (!currentUser) return
+  // True while an enrollment request is running, so rapid repeat taps can't
+  // start several enrollments before the first one has been counted.
+  const enrollingRef = useRef(false)
+
+  async function enroll(courseId: string): Promise<{ ok: boolean; error?: string }> {
+    if (!currentUser) return { ok: false, error: 'Please log in.' }
     // Unfinished courses (no final assessment yet) can't be newly enrolled in.
     // Learners who were already enrolled keep access.
     const target = courses.find((c) => c.id === courseId)
     const alreadyEnrolled = enrollments.some((e) => e.courseId === courseId)
-    if (!alreadyEnrolled && (!target || target.finalAssessment.length === 0)) return
+    if (alreadyEnrolled) return { ok: true }
+    if (!target || target.finalAssessment.length === 0) {
+      return { ok: false, error: 'This course is coming soon and cannot be enrolled in yet.' }
+    }
     // Learners can only study a limited number of courses at once; each
     // certificate level raises the limit.
-    if (!alreadyEnrolled) {
-      const tier = certificateTier(countIssuedCertificates(certRequests)).tier
-      if (enrollments.filter((e) => !e.completed).length >= activeCourseLimit(tier)) return
+    const tier = certificateTier(countIssuedCertificates(certRequests)).tier
+    if (enrollments.filter((e) => !e.completed).length >= activeCourseLimit(tier)) {
+      return {
+        ok: false,
+        error:
+          "You're already studying the most courses you can at once. Finish one, or earn a certificate to study more.",
+      }
     }
-    if (!DEMO_MODE) {
-      const userId = currentUser.id
-      ;(async () => {
-        // New enrollments are re-checked against the server, so a stale
-        // course list can never let someone into an unfinished course.
-        if (!alreadyEnrolled && !(await api.courseIsReadyForEnrollment(courseId))) {
+    if (enrollingRef.current) return { ok: false }
+    enrollingRef.current = true
+    try {
+      if (!DEMO_MODE) {
+        const userId = currentUser.id
+        // Re-check against the server rather than the app's copy, which may
+        // be out of date (for example right after login).
+        if (!(await api.courseIsReadyForEnrollment(courseId))) {
           await refreshCourses()
-          return
+          return { ok: false, error: 'This course is coming soon and cannot be enrolled in yet.' }
         }
-        await api.ensureEnrollmentRow(userId, courseId)
+        const res = await api.enrollInCourse(userId, courseId)
+        // Always reload from the server so the screen shows the real state.
         await refreshLiveIdentity(userId)
-      })()
-      return
+        return res
+      }
+      setDemoState((s) => ({
+        ...s,
+        enrollments: { ...s.enrollments, [currentUser.id]: ensureDemoEnrollment(s, courseId) },
+      }))
+      return { ok: true }
+    } finally {
+      enrollingRef.current = false
     }
-    setDemoState((s) => ({
-      ...s,
-      enrollments: { ...s.enrollments, [currentUser.id]: ensureDemoEnrollment(s, courseId) },
-    }))
   }
 
   function markLessonComplete(courseId: string, lessonId: string) {
