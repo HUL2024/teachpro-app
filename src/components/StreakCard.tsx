@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom'
 import { Flame, ChevronRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { computeStreak, computeBadges } from '../lib/streaks'
+import { computeStreak, computeBadges, countIssuedCertificates } from '../lib/streaks'
 
 // Home-screen summary of the learner's study streak and badge progress.
 export default function StreakCard() {
-  const { enrollments } = useApp()
+  const { enrollments, certRequests } = useApp()
   const streak = computeStreak(enrollments)
-  const badges = computeBadges(enrollments, streak)
+  const badges = computeBadges(enrollments, streak, countIssuedCertificates(certRequests))
   const earned = badges.filter((b) => b.earned).length
   const active = streak.current > 0
 

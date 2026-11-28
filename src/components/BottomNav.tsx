@@ -1,5 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { Home, BookOpen, GraduationCap, Award, User } from 'lucide-react'
+import Avatar from './Avatar'
+import { useApp } from '../context/AppContext'
 
 const items = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -10,6 +12,7 @@ const items = [
 ]
 
 export default function BottomNav() {
+  const { currentUser } = useApp()
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 safe-bottom">
       <div className="max-w-md mx-auto grid grid-cols-5">
@@ -26,7 +29,14 @@ export default function BottomNav() {
           >
             {({ isActive }) => (
               <>
-                <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
+                {to === '/profile' && currentUser?.photoUrl ? (
+                  <Avatar
+                    size={24}
+                    className={`ring-2 ${isActive ? 'ring-brand-green' : 'ring-transparent'}`}
+                  />
+                ) : (
+                  <Icon size={20} strokeWidth={isActive ? 2.5 : 2} />
+                )}
                 <span>{label}</span>
               </>
             )}
