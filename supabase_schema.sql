@@ -36,6 +36,7 @@ create table courses (
   category text not null,
   description text,
   published boolean not null default true,
+  sort_order integer not null default 1000000,
   created_at timestamptz default now()
 );
 
