@@ -59,6 +59,9 @@ interface AppContextValue {
   courses: Course[]
   refreshCourses: () => Promise<void>
   refreshAll: () => Promise<void>
+  // Lighter than refreshAll: re-fetches only the signed-in learner's own
+  // profile, enrollments and certificate requests (no course content).
+  refreshLearner: () => Promise<void>
   enrollments: Enrollment[]
   certRequests: CertificateRequest[]
   signUp: (l: Omit<Learner, 'id'>) => Promise<{ ok: boolean; error?: string }>
@@ -235,6 +238,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const tasks: Promise<unknown>[] = [refreshCourses()]
     if (currentUser) tasks.push(refreshLiveIdentity(currentUser.id))
     await Promise.all(tasks)
+  }
+
+  async function refreshLearner() {
+    if (DEMO_MODE || !currentUser) return
+    await refreshLiveIdentity(currentUser.id)
   }
 
   // ---------- Demo-mode helpers ----------
@@ -623,6 +631,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         courses,
         refreshCourses,
         refreshAll,
+        refreshLearner,
         enrollments,
         certRequests,
         signUp,
