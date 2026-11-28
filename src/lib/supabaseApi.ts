@@ -352,6 +352,32 @@ export async function courseIsReadyForEnrollment(courseId: string): Promise<bool
   return (count ?? 0) > 0
 }
 
+// Creates a NEW enrollment. The database has the final say: it refuses
+// unfinished ("coming soon") courses and learners already at their limit of
+// unfinished courses, so a stale screen can never get around either rule.
+export async function enrollInCourse(
+  learnerId: string,
+  courseId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase!
+    .from('enrollments')
+    .insert({ learner_id: learnerId, course_id: courseId })
+  if (!error) return { ok: true }
+  if (error.code === '23505') return { ok: true } // already enrolled
+  const msg = error.message.toLowerCase()
+  if (msg.includes('coming soon')) {
+    return { ok: false, error: 'This course is coming soon and cannot be enrolled in yet.' }
+  }
+  if (msg.includes('at once')) {
+    return {
+      ok: false,
+      error:
+        "You're already studying the most courses you can at once. Finish one, or earn a certificate to study more.",
+    }
+  }
+  return { ok: false, error: 'Could not enroll. Please try again.' }
+}
+
 export async function ensureEnrollmentRow(learnerId: string, courseId: string) {
   const { data } = await supabase!
     .from('enrollments')
