@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { BookOpen, CheckCircle2, ListChecks, Award } from 'lucide-react'
+import AccountNotice from '../components/AccountNotice'
 import StreakCard from '../components/StreakCard'
 import Avatar from '../components/Avatar'
 import { useCertificateStatus } from '../lib/useCertificateStatus'
@@ -63,6 +64,8 @@ export default function Dashboard() {
         <StatCard icon={ListChecks} label="Lessons Completed" value={lessonsCompleted} color="text-brand-green" />
         <StatCard icon={Award} label="Certificates" value={certificatesCount} color="text-gold" />
       </div>
+
+      <AccountNotice />
 
       <div className="px-4 mt-4">
         <StreakCard />

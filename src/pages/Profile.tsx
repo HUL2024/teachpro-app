@@ -5,7 +5,7 @@ import { useApp } from '../context/AppContext'
 import BadgesGrid from '../components/BadgesGrid'
 import { useCertificateStatus } from '../lib/useCertificateStatus'
 import { TIER_RING } from '../lib/streaks'
-import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu } from 'lucide-react'
+import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu, Settings } from 'lucide-react'
 
 export default function Profile() {
   const { currentUser, updateProfile, uploadAvatar, logOut, demoMode } = useApp()
@@ -69,6 +69,7 @@ export default function Profile() {
             </button>
             {menuOpen && (
               <div className="absolute right-0 top-8 bg-white rounded-xl shadow-lg border border-gray-100 w-48 overflow-hidden z-40">
+                <MenuLink to="/account-settings" icon={Settings} label="Account Settings" onClick={() => setMenuOpen(false)} />
                 <MenuLink to="/about" icon={Info} label="About TeachPro" onClick={() => setMenuOpen(false)} />
                 <MenuLink to="/terms" icon={FileText} label="Terms & Conditions" onClick={() => setMenuOpen(false)} />
                 <MenuLink to="/privacy" icon={Shield} label="Privacy Policy" onClick={() => setMenuOpen(false)} />
@@ -151,6 +152,14 @@ export default function Profile() {
             Admin Dashboard
           </Link>
         )}
+
+        <Link
+          to="/account-settings"
+          className="w-full flex items-center justify-center gap-2 bg-white border border-gray-200 text-navy font-medium py-3 mt-4 rounded-lg text-sm"
+        >
+          <Settings size={16} />
+          Account Settings
+        </Link>
 
         <button
           onClick={handleLogout}
