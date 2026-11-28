@@ -32,6 +32,7 @@ export default function BottomNav() {
                 {to === '/profile' && currentUser?.photoUrl ? (
                   <Avatar
                     size={24}
+                    tierRing
                     className={`ring-2 ${isActive ? 'ring-brand-green' : 'ring-transparent'}`}
                   />
                 ) : (
