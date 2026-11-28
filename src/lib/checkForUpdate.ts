@@ -2,6 +2,11 @@ import { Capacitor } from '@capacitor/core'
 import { APP_VERSION, GITHUB_REPO } from './version'
 import { compareVersions } from './compareVersions'
 
+// Injected at build time by vite.config.ts (versionFilePlugin). Declared here,
+// not in a separate .d.ts, so the build never depends on that extra file.
+declare const __BUILD_ID__: string | undefined
+const BUILD_ID = typeof __BUILD_ID__ === 'undefined' ? '' : __BUILD_ID__
+
 export type UpdateCheckResult =
   | { status: 'up_to_date'; current: string }
   // Installed Android app: a newer APK is published on GitHub.
@@ -18,8 +23,8 @@ export async function isWebBuildOutdated(): Promise<boolean | null> {
     const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
     if (!res.ok) return null
     const data = await res.json()
-    if (!data?.build) return null
-    return String(data.build) !== __BUILD_ID__
+    if (!data?.build || !BUILD_ID) return null
+    return String(data.build) !== BUILD_ID
   } catch {
     return null
   }
