@@ -9,4 +9,8 @@ export const DEMO_MODE = !supabaseUrl || !supabaseAnonKey
 
 export const supabase = DEMO_MODE
   ? null
-  : createClient(supabaseUrl as string, supabaseAnonKey as string)
+  : createClient(supabaseUrl as string, supabaseAnonKey as string, {
+      // Never serve course/enrollment data from the WebView's HTTP cache --
+      // a cached copy can show a finished-looking course that isn't.
+      global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
+    })

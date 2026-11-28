@@ -341,6 +341,17 @@ export async function fetchCertRequests(learnerId: string): Promise<CertificateR
   return data.map(rowToCertRequest)
 }
 
+// Asks the server (not the app's possibly stale copy) whether a course is
+// finished, i.e. has final assessment questions. Unfinished = "Coming soon".
+export async function courseIsReadyForEnrollment(courseId: string): Promise<boolean> {
+  const { count, error } = await supabase!
+    .from('final_assessment_questions')
+    .select('id', { count: 'exact', head: true })
+    .eq('course_id', courseId)
+  if (error) return false
+  return (count ?? 0) > 0
+}
+
 export async function ensureEnrollmentRow(learnerId: string, courseId: string) {
   const { data } = await supabase!
     .from('enrollments')
@@ -354,11 +365,15 @@ export async function ensureEnrollmentRow(learnerId: string, courseId: string) {
     .insert({ learner_id: learnerId, course_id: courseId })
     .select()
     .single()
+  // The database refuses to enroll in an unfinished course; treat that (or any
+  // other insert failure) as "not enrolled" instead of crashing.
+  if (!inserted) return null
   return rowToEnrollment(inserted)
 }
 
 export async function markLessonCompleteRemote(learnerId: string, courseId: string, lessonId: string) {
   const current = await ensureEnrollmentRow(learnerId, courseId)
+  if (!current) return
   if (current.completedLessonIds.includes(lessonId)) return
   const updated = [...current.completedLessonIds, lessonId]
   const updatedTimestamps = { ...current.lessonCompletedAt, [lessonId]: new Date().toISOString() }
@@ -377,6 +392,7 @@ export async function recordQuizScoreRemote(
   answers?: Record<string, number>
 ) {
   const current = await ensureEnrollmentRow(learnerId, courseId)
+  if (!current) return
   const scores = { ...current.quizScores, [key]: score }
   const allAnswers = { ...(current.quizAnswers || {}) }
   if (answers) allAnswers[key] = answers
