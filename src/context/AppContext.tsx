@@ -121,7 +121,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       (identity.learner.isDisabled || identity.learner.accountStatus === 'banned')
     ) {
       // An admin may disable or ban this account after the session started --
-      // catch that here rather than trusting a stale "not disabled" state.
+      // catch that here rather than trusting a stale "not disabled" state, and
+      // leave a message for the login screen to show.
+      sessionStorage.setItem(
+        api.LOGIN_NOTICE_KEY,
+        identity.learner.accountStatus === 'banned' ? api.BANNED_LOGIN_MESSAGE : api.DISABLED_LOGIN_MESSAGE
+      )
       await api.logOut()
       setLiveUser(null)
       setLiveAdmin(null)
@@ -167,6 +172,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
     const { data: sub } = supabase!.auth.onAuthStateChange(async (_event, session) => {
       if (session?.user) {
+        // logIn() runs its own checks and refreshes state itself.
+        if (api.isLoginInFlight()) return
         await refreshLiveIdentity(session.user.id)
       } else {
         setLiveUser(null)
