@@ -16,6 +16,7 @@ import Profile from './pages/Profile'
 import About from './pages/About'
 import Terms from './pages/Terms'
 import Privacy from './pages/Privacy'
+import AccountSettings from './pages/AccountSettings'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCoursePreview from './pages/admin/AdminCoursePreview'
 import Notes from './pages/Notes'
@@ -215,6 +216,14 @@ function AppRoutes() {
           <PreviewShell>
             <FinalAssessment preview />
           </PreviewShell>
+        }
+      />
+      <Route
+        path="/account-settings"
+        element={
+          <Protected>
+            <AccountSettings />
+          </Protected>
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />
