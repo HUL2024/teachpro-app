@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { certificateTier, countIssuedCertificates, activeCourseLimit } from '../lib/streaks'
 import { DEMO_MODE, supabase } from '../lib/supabase'
 import * as api from '../lib/supabaseApi'
 import type { Learner, AdminAccount, Enrollment, CertificateRequest, Course } from '../lib/types'
@@ -318,6 +319,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const target = courses.find((c) => c.id === courseId)
     const alreadyEnrolled = enrollments.some((e) => e.courseId === courseId)
     if (!alreadyEnrolled && (!target || target.finalAssessment.length === 0)) return
+    // Learners can only study a limited number of courses at once; each
+    // certificate level raises the limit.
+    if (!alreadyEnrolled) {
+      const tier = certificateTier(countIssuedCertificates(certRequests)).tier
+      if (enrollments.filter((e) => !e.completed).length >= activeCourseLimit(tier)) return
+    }
     if (!DEMO_MODE) {
       api.ensureEnrollmentRow(currentUser.id, courseId).then(() => refreshLiveIdentity(currentUser.id))
       return
