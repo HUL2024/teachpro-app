@@ -1,18 +1,40 @@
+import { Capacitor } from '@capacitor/core'
 import { APP_VERSION, GITHUB_REPO } from './version'
 import { compareVersions } from './compareVersions'
 
 export type UpdateCheckResult =
   | { status: 'up_to_date'; current: string }
+  // Installed Android app: a newer APK is published on GitHub.
   | { status: 'available'; current: string; version: string; downloadUrl: string; notes: string }
+  // Web app: a newer build has been deployed; reloading loads it.
+  | { status: 'reload' }
   | { status: 'error'; message: string }
 
-// Manual "Check for Updates" -- same source as the launch-time UpdateChecker
-// (the repo's latest public GitHub release), but reports every outcome so the
-// learner gets an answer even when they're already up to date or offline.
-export async function checkForUpdate(): Promise<UpdateCheckResult> {
+// Web app: asks the server which build is live and compares it with the build
+// this tab is running. Returns null when it can't tell (offline, local dev
+// where /version.json doesn't exist, ...) so callers never show a false alarm.
+export async function isWebBuildOutdated(): Promise<boolean | null> {
+  try {
+    const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!res.ok) return null
+    const data = await res.json()
+    if (!data?.build) return null
+    return String(data.build) !== __BUILD_ID__
+  } catch {
+    return null
+  }
+}
+
+async function checkGithubRelease(): Promise<UpdateCheckResult> {
   if (!GITHUB_REPO) return { status: 'error', message: 'Updates are not set up yet.' }
   try {
     const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`)
+    // 404 = no release has been published yet (or the repo is private):
+    // nothing newer exists as far as the app can tell.
+    if (res.status === 404) return { status: 'up_to_date', current: APP_VERSION }
+    if (res.status === 403 || res.status === 429) {
+      return { status: 'error', message: 'Too many update checks right now. Try again in a few minutes.' }
+    }
     if (!res.ok) return { status: 'error', message: 'Could not reach the update server. Try again later.' }
     const data = await res.json()
     const latest = String(data.tag_name || '').replace(/^v/i, '')
@@ -31,4 +53,14 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   } catch {
     return { status: 'error', message: 'No internet connection. Check your network and try again.' }
   }
+}
+
+// Manual "Check for Updates". The installed Android app can only update by
+// installing a new APK (GitHub release); the web app updates by reloading
+// onto the latest deployment.
+export async function checkForUpdate(): Promise<UpdateCheckResult> {
+  if (Capacitor.isNativePlatform()) return checkGithubRelease()
+  const outdated = await isWebBuildOutdated()
+  if (outdated) return { status: 'reload' }
+  return { status: 'up_to_date', current: APP_VERSION }
 }
