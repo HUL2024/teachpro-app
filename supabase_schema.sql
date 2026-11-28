@@ -428,3 +428,55 @@ create policy "Learners can delete their own avatar"
 --        from auth.users where email = 'you@example.com';
 -- Run security-fixes.sql after this file on a fresh project.
 -- ============================================================
+
+-- ============================================================
+-- NOTES & BOOKMARKS / COURSE FEEDBACK (see add-notes-and-feedback.sql)
+-- ============================================================
+-- ---------- Notes & bookmarks (one row per learner per lesson) ----------
+create table if not exists lesson_notes (
+  learner_id uuid not null references learners(id) on delete cascade,
+  lesson_id uuid not null references lessons(id) on delete cascade,
+  course_id text not null references courses(id) on delete cascade,
+  note text not null default '' check (char_length(note) <= 2000),
+  bookmarked boolean not null default false,
+  updated_at timestamptz not null default now(),
+  primary key (learner_id, lesson_id)
+);
+
+alter table lesson_notes enable row level security;
+
+drop policy if exists "Learners manage own notes" on lesson_notes;
+create policy "Learners manage own notes" on lesson_notes
+  for all using (auth.uid() = learner_id) with check (auth.uid() = learner_id);
+
+-- ---------- Course ratings & feedback (one row per learner per course) ----------
+create table if not exists course_feedback (
+  learner_id uuid not null references learners(id) on delete cascade,
+  course_id text not null references courses(id) on delete cascade,
+  rating int not null check (rating between 1 and 5),
+  comment text not null default '' check (char_length(comment) <= 500),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (learner_id, course_id)
+);
+
+alter table course_feedback enable row level security;
+
+-- Learners can read and edit their own rating, but only for a course they
+-- are enrolled in.
+drop policy if exists "Learners manage own feedback" on course_feedback;
+create policy "Learners manage own feedback" on course_feedback
+  for all
+  using (auth.uid() = learner_id)
+  with check (
+    auth.uid() = learner_id
+    and exists (
+      select 1 from enrollments e
+      where e.learner_id = auth.uid() and e.course_id = course_feedback.course_id
+    )
+  );
+
+-- Admins can read every rating (shown in Admin > Analytics).
+drop policy if exists "Admins can view all feedback" on course_feedback;
+create policy "Admins can view all feedback" on course_feedback
+  for select using (public.is_admin(auth.uid()));
