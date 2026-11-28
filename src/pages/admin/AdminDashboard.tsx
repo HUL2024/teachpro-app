@@ -955,6 +955,11 @@ function CoursesTab({
               {c.lessons.length} lesson{c.lessons.length === 1 ? '' : 's'} · {c.finalAssessment.length} final
               question{c.finalAssessment.length === 1 ? '' : 's'}
             </p>
+            {c.finalAssessment.length === 0 && (
+              <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-2">
+                Incomplete: add final assessment questions. Learners see this course as "Coming soon" until you do.
+              </p>
+            )}
             <div className="mt-3 flex items-center gap-4">
               <button
                 onClick={() => setSelectedId(c.id)}
