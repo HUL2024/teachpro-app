@@ -59,6 +59,7 @@ export type BadgeId =
   | 'streak-7'
   | 'quiz-star'
   | 'first-course'
+  | 'certified'
 
 export interface Badge {
   id: BadgeId
@@ -67,7 +68,18 @@ export interface Badge {
   earned: boolean
 }
 
-export function computeBadges(enrollments: Enrollment[], streak: StreakInfo): Badge[] {
+// The top badge: earned by having a certificate issued, and it levels up with
+// the number of certificates (1 = Certified, 2 = Silver, 3 or more = Gold).
+export type CertTier = 0 | 1 | 2 | 3
+
+export function certificateTier(count: number): { tier: CertTier; label: string; hint: string } {
+  if (count >= 3) return { tier: 3, label: 'Gold Certified', hint: 'Top level reached. Well done!' }
+  if (count === 2) return { tier: 2, label: 'Silver Certified', hint: 'Earn 1 more certificate to reach Gold' }
+  if (count === 1) return { tier: 1, label: 'Certified', hint: 'Earn 1 more certificate to reach Silver' }
+  return { tier: 0, label: 'Certified', hint: 'Earn your first certificate to unlock this badge' }
+}
+
+export function computeBadges(enrollments: Enrollment[], streak: StreakInfo, certificatesIssued = 0): Badge[] {
   const lessons = enrollments.reduce((sum, e) => sum + e.completedLessonIds.length, 0)
   const perfectQuiz = enrollments.some((e) => Object.values(e.quizScores || {}).some((s) => s >= 100))
   const finishedCourse = enrollments.some((e) => e.completed)
@@ -80,5 +92,16 @@ export function computeBadges(enrollments: Enrollment[], streak: StreakInfo): Ba
     { id: 'streak-7', label: '7-Day Streak', description: 'Study 7 days in a row', earned: streak.longest >= 7 },
     { id: 'quiz-star', label: 'Quiz Star', description: 'Score 100% on a lesson quiz', earned: perfectQuiz },
     { id: 'first-course', label: 'Course Complete', description: 'Finish a whole course', earned: finishedCourse },
+    {
+      id: 'certified',
+      label: certificateTier(certificatesIssued).label,
+      description: certificateTier(certificatesIssued).hint,
+      earned: certificatesIssued >= 1,
+    },
   ]
+}
+
+// How many different courses the learner has an issued certificate for.
+export function countIssuedCertificates(certRequests: { courseId: string; status: string }[]): number {
+  return new Set(certRequests.filter((r) => r.status === 'issued').map((r) => r.courseId)).size
 }
