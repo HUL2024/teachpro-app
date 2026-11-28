@@ -1,9 +1,12 @@
 import { Link, useLocation } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import TopBar from '../components/TopBar'
 import { toDriveDownloadUrl } from '../lib/driveLink'
 import { useApp } from '../context/AppContext'
-import { Award, BookOpen, Clock, Download, Eye, Lock, Phone } from 'lucide-react'
+import { DEMO_MODE } from '../lib/supabase'
+import { fetchContinueCourse } from '../lib/supabaseApi'
+import { pickContinueCourse, type ContinueCourse } from '../lib/continueCourse'
+import { ArrowRight, Award, BookOpen, Clock, Download, Eye, Lock, Phone } from 'lucide-react'
 
 export default function Certificates() {
   const location = useLocation()
@@ -16,6 +19,36 @@ export default function Certificates() {
   const [submitting, setSubmitting] = useState(false)
 
   const completed = enrollments.filter((e) => e.completed)
+
+  // Bottom call to action: the open course with the highest progress, decided
+  // by the server (get_continue_course) so it isn't just an app-side check.
+  // Falls back to the same rule computed locally in demo mode or if the
+  // server call fails.
+  const localPick = pickContinueCourse(enrollments, courses)
+  const [serverPick, setServerPick] = useState<{ value: ContinueCourse | null } | null>(null)
+  useEffect(() => {
+    if (DEMO_MODE || completed.length > 0) return
+    let cancelled = false
+    fetchContinueCourse()
+      .then((value) => !cancelled && setServerPick({ value }))
+      .catch(() => !cancelled && setServerPick(null))
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enrollments.length, completed.length])
+  const cta = DEMO_MODE || !serverPick ? localPick : serverPick.value
+  const ctaCourse = cta ? courses.find((c) => c.id === cta.courseId) : undefined
+  const ctaEnrollment = cta ? enrollments.find((e) => e.courseId === cta.courseId) : undefined
+  const ctaNextIndex =
+    ctaCourse && ctaEnrollment
+      ? ctaCourse.lessons.findIndex((l) => !ctaEnrollment.completedLessonIds.includes(l.id))
+      : -1
+  const ctaLink = !ctaCourse
+    ? '/courses'
+    : ctaNextIndex >= 0
+      ? `/courses/${ctaCourse.id}/lessons/${ctaCourse.lessons[ctaNextIndex].id}`
+      : `/courses/${ctaCourse.id}/final-assessment`
 
   function latestRequestFor(courseId: string) {
     const reqs = certRequests.filter((r) => r.courseId === courseId)
@@ -85,13 +118,38 @@ export default function Certificates() {
 
             {/* Call to action pinned to the bottom */}
             <div className="mt-auto pt-6">
-              <Link
-                to="/courses"
-                className="w-full bg-brand-green text-white font-semibold py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform"
-              >
-                <BookOpen size={18} />
-                Browse Courses
-              </Link>
+              {cta && ctaCourse ? (
+                <Link
+                  to={ctaLink}
+                  className="block bg-white border border-gray-100 rounded-2xl p-4 shadow-md active:scale-[0.98] transition-transform"
+                >
+                  <p className="text-[11px] uppercase tracking-wide text-gray-400">
+                    Continue where you left off
+                  </p>
+                  <p className="font-semibold text-navy mt-1 truncate">{ctaCourse.title}</p>
+                  <div className="w-full bg-gray-100 rounded-full h-2 mt-3">
+                    <div
+                      className="bg-brand-green h-2 rounded-full"
+                      style={{ width: `${cta.progressPct}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {cta.completedLessons} of {cta.totalLessons} lessons completed
+                  </p>
+                  <span className="mt-3 w-full bg-brand-green text-white font-semibold py-3 rounded-xl text-sm flex items-center justify-center gap-2">
+                    {ctaNextIndex >= 0 ? `Continue Lesson ${ctaNextIndex + 1}` : 'Take Final Assessment'}
+                    <ArrowRight size={16} />
+                  </span>
+                </Link>
+              ) : (
+                <Link
+                  to="/courses"
+                  className="w-full bg-brand-green text-white font-semibold py-3 rounded-xl text-sm flex items-center justify-center gap-2 shadow-md active:scale-[0.98] transition-transform"
+                >
+                  <BookOpen size={18} />
+                  Browse Courses
+                </Link>
+              )}
             </div>
           </div>
         )}
