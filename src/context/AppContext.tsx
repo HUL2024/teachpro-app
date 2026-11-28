@@ -292,6 +292,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!res.ok || !res.userId) return { ok: false, error: res.error }
       if (res.welcomeBack) sessionStorage.setItem(WELCOME_BACK_KEY, '1')
       const identity = await refreshLiveIdentity(res.userId)
+      // Always start a session with a fresh course list.
+      await refreshCourses()
       return { ok: true, isAdmin: identity?.kind === 'admin' }
     }
     const user = demoState.users.find(
@@ -429,7 +431,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (enrollments.filter((e) => !e.completed).length >= activeCourseLimit(tier)) return
     }
     if (!DEMO_MODE) {
-      api.ensureEnrollmentRow(currentUser.id, courseId).then(() => refreshLiveIdentity(currentUser.id))
+      const userId = currentUser.id
+      ;(async () => {
+        // New enrollments are re-checked against the server, so a stale
+        // course list can never let someone into an unfinished course.
+        if (!alreadyEnrolled && !(await api.courseIsReadyForEnrollment(courseId))) {
+          await refreshCourses()
+          return
+        }
+        await api.ensureEnrollmentRow(userId, courseId)
+        await refreshLiveIdentity(userId)
+      })()
       return
     }
     setDemoState((s) => ({
