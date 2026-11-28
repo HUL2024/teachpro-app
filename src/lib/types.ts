@@ -1,5 +1,7 @@
 export type CertificateStatus = 'not_requested' | 'pending' | 'issued'
 
+export type AccountStatus = 'active' | 'suspended' | 'banned' | 'pending_deletion'
+
 export type AdminRole = 'super_admin' | 'admin'
 
 // A Learner is someone who logs in to take courses. Admins are a completely
@@ -20,6 +22,10 @@ export interface Learner {
   bio?: string
   photoUrl?: string
   isDisabled?: boolean
+  accountStatus?: AccountStatus
+  banReason?: string
+  // ISO date when a learner-requested permanent deletion will be carried out.
+  deletionScheduledFor?: string
 }
 
 // The signed-in identity in the app is either a Learner or an AdminAccount,

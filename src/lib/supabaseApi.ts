@@ -23,6 +23,9 @@ function rowToLearner(row: any): Learner {
     bio: row.bio ?? undefined,
     photoUrl: row.photo_url ?? undefined,
     isDisabled: row.is_disabled ?? false,
+    accountStatus: row.account_status ?? 'active',
+    banReason: row.ban_reason ?? undefined,
+    deletionScheduledFor: row.deletion_scheduled_for ?? undefined,
   }
 }
 
@@ -65,6 +68,11 @@ export async function fetchIdentity(userId: string): Promise<Identity> {
 export async function signUpLearner(
   l: Omit<Learner, 'id'> & { password: string }
 ): Promise<{ ok: boolean; error?: string; userId?: string }> {
+  // A banned number can never register again.
+  const { data: banned } = await supabase!.rpc('is_phone_banned', { p_phone: l.phone })
+  if (banned === true) {
+    return { ok: false, error: BANNED_REGISTER_MESSAGE }
+  }
   const authEmail = phoneToAuthEmail(l.phone)
   const { data, error } = await supabase!.auth.signUp({ email: authEmail, password: l.password })
   if (error) {
@@ -95,26 +103,70 @@ export async function signUpLearner(
     if (profileError.message.toLowerCase().includes('duplicate')) {
       return { ok: false, error: 'An account with this phone number already exists.' }
     }
+    if (profileError.message.toLowerCase().includes('banned')) {
+      return { ok: false, error: BANNED_REGISTER_MESSAGE }
+    }
     return { ok: false, error: profileError.message }
   }
   return { ok: true, userId }
 }
 
+export const BANNED_REGISTER_MESSAGE =
+  'This phone number has been banned from TeachPro and cannot be registered again. Contact an administrator at +231 88 852 4563 if you think this is a mistake.'
+
+export const BANNED_LOGIN_MESSAGE =
+  'Your account has been banned for breaking the TeachPro Terms & Conditions. You can no longer log in or register with this phone number. If you think this is a mistake, contact an administrator at +231 88 852 4563.'
+
 export async function logIn(
   phoneOrEmail: string,
   password: string
-): Promise<{ ok: boolean; error?: string; userId?: string }> {
+): Promise<{ ok: boolean; error?: string; userId?: string; welcomeBack?: boolean }> {
   const authEmail = loginInputToAuthEmail(phoneOrEmail)
   const { data, error } = await supabase!.auth.signInWithPassword({ email: authEmail, password })
   if (error) return { ok: false, error: 'Incorrect phone number/email or password.' }
 
   const identity = await fetchIdentity(data.user.id)
-  if (identity?.kind === 'learner' && identity.learner.isDisabled) {
-    await supabase!.auth.signOut()
-    return { ok: false, error: 'This account has been disabled. Contact your administrator.' }
+  if (identity?.kind === 'learner') {
+    // Ban is checked first so a banned person always sees the ban message.
+    if (identity.learner.accountStatus === 'banned') {
+      await supabase!.auth.signOut()
+      return { ok: false, error: BANNED_LOGIN_MESSAGE }
+    }
+    if (identity.learner.isDisabled) {
+      await supabase!.auth.signOut()
+      return {
+        ok: false,
+        error: 'This account has been disabled by an administrator. Contact an administrator at +231 88 852 4563.',
+      }
+    }
+    // A suspended account simply comes back to life when its owner logs in.
+    if (identity.learner.accountStatus === 'suspended') {
+      const { data: result } = await supabase!.rpc('reactivate_my_account')
+      return { ok: true, userId: data.user.id, welcomeBack: result === 'reactivated' }
+    }
   }
 
   return { ok: true, userId: data.user.id }
+}
+
+// ---------- Learner self-service: suspend / delete ----------
+
+export async function suspendMyAccount(): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase!.rpc('suspend_my_account')
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}
+
+export async function requestAccountDeletion(): Promise<{ ok: boolean; error?: string; scheduledFor?: string }> {
+  const { data, error } = await supabase!.rpc('request_account_deletion')
+  if (error) return { ok: false, error: error.message }
+  return { ok: true, scheduledFor: data as string }
+}
+
+export async function cancelAccountDeletion(): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase!.rpc('cancel_account_deletion')
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
 }
 
 export async function logOut() {
@@ -638,6 +690,33 @@ export async function setLearnerDisabled(learnerId: string, disabled: boolean) {
   await supabase!.from('learners').update({ is_disabled: disabled }).eq('id', learnerId)
 }
 
+// Ban: the account is locked with a message at login and the phone number can
+// never be registered again. Unban lifts both.
+export async function setLearnerBanned(
+  learnerId: string,
+  banned: boolean,
+  reason?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const { error } = banned
+    ? await supabase!.rpc('admin_ban_learner', { p_id: learnerId, p_reason: reason || null })
+    : await supabase!.rpc('admin_unban_learner', { p_id: learnerId })
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}
+
+// Delete: clears the learner's profile, progress, certificates requests,
+// notes, feedback and photo at once.
+export async function deleteLearnerPermanently(learnerId: string): Promise<{ ok: boolean; error?: string }> {
+  const { error } = await supabase!.rpc('admin_delete_learner', { p_id: learnerId })
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}
+
+// Erases accounts whose 30-day deletion period is over. Safe to call often.
+export async function purgeExpiredDeletions() {
+  await supabase!.rpc('purge_expired_deletions')
+}
+
 // ---------- Admin dashboard: certificates / users / analytics ----------
 
 export interface AdminCertRequest {
@@ -698,6 +777,9 @@ export interface AdminLearnerRow {
   country: string
   createdAt: string
   isDisabled: boolean
+  accountStatus: 'active' | 'suspended' | 'banned' | 'pending_deletion'
+  banReason?: string
+  deletionScheduledFor?: string
 }
 
 export async function fetchAllLearnersAdmin(): Promise<AdminLearnerRow[]> {
@@ -715,6 +797,9 @@ export async function fetchAllLearnersAdmin(): Promise<AdminLearnerRow[]> {
     country: row.country,
     createdAt: row.created_at,
     isDisabled: row.is_disabled ?? false,
+    accountStatus: row.account_status ?? 'active',
+    banReason: row.ban_reason ?? undefined,
+    deletionScheduledFor: row.deletion_scheduled_for ?? undefined,
   }))
 }
 
