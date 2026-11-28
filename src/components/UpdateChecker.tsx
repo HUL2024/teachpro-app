@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { APP_VERSION, GITHUB_REPO } from '../lib/version'
 import { compareVersions } from '../lib/compareVersions'
 import { Sparkles } from 'lucide-react'
+import { Capacitor } from '@capacitor/core'
+import { isWebBuildOutdated } from '../lib/checkForUpdate'
 
 interface ReleaseInfo {
   version: string
@@ -17,6 +19,25 @@ interface ReleaseInfo {
 export default function UpdateChecker() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null)
   const [dismissed, setDismissed] = useState(false)
+
+  // Web app only: a tab that stays open keeps running the code it loaded, even
+  // after a newer version is deployed. Check on open and whenever the learner
+  // comes back to the tab, and offer a reload when the server has a newer build.
+  const [webStale, setWebStale] = useState(false)
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return
+    let active = true
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return
+      if ((await isWebBuildOutdated()) && active) setWebStale(true)
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      active = false
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [])
 
   useEffect(() => {
     if (!GITHUB_REPO) return
@@ -48,6 +69,20 @@ export default function UpdateChecker() {
       active = false
     }
   }, [])
+
+  if (webStale) {
+    return (
+      <div className="fixed bottom-20 left-4 right-4 z-50 max-w-md mx-auto bg-navy text-white rounded-xl shadow-xl px-4 py-3 flex items-center gap-3">
+        <p className="text-sm flex-1">A new version of TeachPro is available.</p>
+        <button
+          onClick={() => window.location.reload()}
+          className="bg-brand-green text-white text-sm font-semibold px-3 py-1.5 rounded-lg"
+        >
+          Reload
+        </button>
+      </div>
+    )
+  }
 
   if (!release || dismissed) return null
 
