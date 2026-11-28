@@ -9,6 +9,10 @@ import { compressImageToMaxSize } from '../lib/imageCompress'
 
 const STORAGE_KEY = 'teachpro_demo_state_v2'
 
+// Set at login when a suspended account is reactivated; read once by the
+// dashboard notice, which then clears it.
+export const WELCOME_BACK_KEY = 'teachpro_welcome_back'
+
 interface DemoState {
   currentUser: Learner | null
   users: Learner[]
@@ -19,7 +23,26 @@ interface DemoState {
 function loadState(): DemoState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
+    if (raw) {
+      const parsed: DemoState = JSON.parse(raw)
+      // Demo-mode version of the 30-day purge: drop accounts whose deletion
+      // date has passed, along with their progress.
+      const now = Date.now()
+      const expired = parsed.users.filter(
+        (u) =>
+          u.accountStatus === 'pending_deletion' &&
+          u.deletionScheduledFor &&
+          new Date(u.deletionScheduledFor).getTime() <= now
+      )
+      if (expired.length > 0) {
+        const gone = new Set(expired.map((u) => u.id))
+        parsed.users = parsed.users.filter((u) => !gone.has(u.id))
+        parsed.certRequests = parsed.certRequests.filter((c) => !gone.has(c.learnerId))
+        for (const id of gone) delete parsed.enrollments[id]
+        if (parsed.currentUser && gone.has(parsed.currentUser.id)) parsed.currentUser = null
+      }
+      return parsed
+    }
   } catch {
     // ignore parse errors
   }
@@ -41,6 +64,11 @@ interface AppContextValue {
   signUp: (l: Omit<Learner, 'id'>) => Promise<{ ok: boolean; error?: string }>
   logIn: (email: string, password: string) => Promise<{ ok: boolean; error?: string; isAdmin?: boolean }>
   logOut: () => void
+  // Suspend keeps all data and lets the learner come back by logging in.
+  suspendAccount: () => Promise<{ ok: boolean; error?: string }>
+  // Permanent deletion: data is erased 30 days after the request unless cancelled.
+  requestAccountDeletion: () => Promise<{ ok: boolean; error?: string; scheduledFor?: string }>
+  cancelAccountDeletion: () => Promise<{ ok: boolean; error?: string }>
   updateProfile: (patch: Partial<Learner>) => void
   uploadAvatar: (file: File) => Promise<{ ok: boolean; error?: string }>
   enroll: (courseId: string) => void
@@ -88,9 +116,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   async function refreshLiveIdentity(userId: string) {
     const identity = await api.fetchIdentity(userId)
 
-    if (identity?.kind === 'learner' && identity.learner.isDisabled) {
-      // An admin may disable this account after the session started -- catch
-      // that here rather than trusting a stale "not disabled" state.
+    if (
+      identity?.kind === 'learner' &&
+      (identity.learner.isDisabled || identity.learner.accountStatus === 'banned')
+    ) {
+      // An admin may disable or ban this account after the session started --
+      // catch that here rather than trusting a stale "not disabled" state.
       await api.logOut()
       setLiveUser(null)
       setLiveAdmin(null)
@@ -252,6 +283,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!DEMO_MODE) {
       const res = await api.logIn(phoneOrEmail, password)
       if (!res.ok || !res.userId) return { ok: false, error: res.error }
+      if (res.welcomeBack) sessionStorage.setItem(WELCOME_BACK_KEY, '1')
       const identity = await refreshLiveIdentity(res.userId)
       return { ok: true, isAdmin: identity?.kind === 'admin' }
     }
@@ -261,7 +293,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         u.password === password
     )
     if (!user) return { ok: false, error: 'Invalid phone number or password.' }
-    setDemoState((s) => ({ ...s, currentUser: user }))
+    if (user.accountStatus === 'banned') return { ok: false, error: api.BANNED_LOGIN_MESSAGE }
+    if (user.isDisabled) {
+      return { ok: false, error: 'This account has been disabled by an administrator.' }
+    }
+    // A suspended account comes back to life when its owner logs in.
+    let loggedIn = user
+    if (user.accountStatus === 'suspended') {
+      loggedIn = { ...user, accountStatus: 'active' }
+      sessionStorage.setItem(WELCOME_BACK_KEY, '1')
+    }
+    setDemoState((s) => ({
+      ...s,
+      currentUser: loggedIn,
+      users: s.users.map((u) => (u.id === loggedIn.id ? loggedIn : u)),
+    }))
     return { ok: true, isAdmin: false }
   }
 
@@ -271,6 +317,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return
     }
     setDemoState((s) => ({ ...s, currentUser: null }))
+  }
+
+  function setDemoStatus(patch: Partial<Learner>) {
+    setDemoState((s) => {
+      if (!s.currentUser) return s
+      const updated = { ...s.currentUser, ...patch }
+      return {
+        ...s,
+        currentUser: updated,
+        users: s.users.map((u) => (u.id === updated.id ? updated : u)),
+      }
+    })
+  }
+
+  async function suspendAccount(): Promise<{ ok: boolean; error?: string }> {
+    if (!currentUser) return { ok: false, error: 'Not logged in.' }
+    if (!DEMO_MODE) {
+      const res = await api.suspendMyAccount()
+      if (!res.ok) return res
+      await api.logOut()
+      return { ok: true }
+    }
+    setDemoStatus({ accountStatus: 'suspended' })
+    setDemoState((s) => ({ ...s, currentUser: null }))
+    return { ok: true }
+  }
+
+  async function requestAccountDeletion(): Promise<{ ok: boolean; error?: string; scheduledFor?: string }> {
+    if (!currentUser) return { ok: false, error: 'Not logged in.' }
+    if (!DEMO_MODE) {
+      const res = await api.requestAccountDeletion()
+      if (!res.ok) return res
+      await api.logOut()
+      return res
+    }
+    const scheduledFor = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    setDemoStatus({ accountStatus: 'pending_deletion', deletionScheduledFor: scheduledFor })
+    setDemoState((s) => ({ ...s, currentUser: null }))
+    return { ok: true, scheduledFor }
+  }
+
+  async function cancelAccountDeletion(): Promise<{ ok: boolean; error?: string }> {
+    if (!currentUser) return { ok: false, error: 'Not logged in.' }
+    if (!DEMO_MODE) {
+      const res = await api.cancelAccountDeletion()
+      if (res.ok) await refreshLiveIdentity(currentUser.id)
+      return res
+    }
+    setDemoStatus({ accountStatus: 'active', deletionScheduledFor: undefined })
+    return { ok: true }
   }
 
   function updateProfile(patch: Partial<Learner>) {
@@ -496,6 +592,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         signUp,
         logIn,
         logOut,
+        suspendAccount,
+        requestAccountDeletion,
+        cancelAccountDeletion,
         updateProfile,
         uploadAvatar,
         enroll,
