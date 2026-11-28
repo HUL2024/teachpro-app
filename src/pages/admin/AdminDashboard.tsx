@@ -789,7 +789,23 @@ function CoursesTab({
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [reordering, setReordering] = useState(false)
+  const [orderError, setOrderError] = useState('')
   const navigate = useNavigate()
+
+  // Swap a course with its neighbour, then save the whole list's new order.
+  async function moveCourse(index: number, direction: -1 | 1) {
+    const target = index + direction
+    if (target < 0 || target >= courses.length || reordering) return
+    const ids = courses.map((c) => c.id)
+    ;[ids[index], ids[target]] = [ids[target], ids[index]]
+    setReordering(true)
+    setOrderError('')
+    const res = await api.reorderCourses(ids)
+    if (!res.ok) setOrderError(res.error || 'Could not save the new order.')
+    await refreshCourses()
+    setReordering(false)
+  }
 
   if (demoMode) {
     return (
@@ -832,13 +848,40 @@ function CoursesTab({
       {courses.length === 0 && (
         <p className="text-sm text-gray-400 text-center mt-6">No courses yet. Create your first one above.</p>
       )}
+      {courses.length > 1 && (
+        <p className="text-xs text-gray-500">
+          Use the arrows to set the order learners see on the Courses page. The first course is shown first.
+        </p>
+      )}
+      {orderError && <p className="text-xs text-red-600">{orderError}</p>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {courses.map((c) => (
+        {courses.map((c, index) => (
           <div key={c.id} className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm">
-            <span className="text-[10px] uppercase tracking-wide text-brand-green font-semibold">
-              {c.category}
-            </span>
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] uppercase tracking-wide text-brand-green font-semibold">
+                {c.category}
+              </span>
+              <div className="flex items-center gap-1">
+                <span className="text-[11px] text-gray-400 mr-1">#{index + 1}</span>
+                <button
+                  onClick={() => moveCourse(index, -1)}
+                  disabled={index === 0 || reordering}
+                  aria-label="Move course up"
+                  className="p-1 rounded-md border border-gray-200 text-navy disabled:opacity-30"
+                >
+                  <ChevronUp size={14} />
+                </button>
+                <button
+                  onClick={() => moveCourse(index, 1)}
+                  disabled={index === courses.length - 1 || reordering}
+                  aria-label="Move course down"
+                  className="p-1 rounded-md border border-gray-200 text-navy disabled:opacity-30"
+                >
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+            </div>
             <p className="font-semibold text-navy mt-0.5">{c.title}</p>
             <p className="text-xs text-gray-400 mt-1">
               {c.lessons.length} lesson{c.lessons.length === 1 ? '' : 's'} · {c.finalAssessment.length} final
