@@ -6,6 +6,10 @@ import { useApp } from '../context/AppContext'
 export default function Courses() {
   const { enrollments, courses } = useApp()
 
+  // Courses the learner is already enrolled in live under My Learning, so
+  // this page only offers the ones they haven't started. Order is set by admins.
+  const available = courses.filter((c) => !enrollments.some((e) => e.courseId === c.id))
+
   return (
     <div className="pb-24">
       <TopBar title="Courses" />
@@ -13,8 +17,12 @@ export default function Courses() {
         {courses.length === 0 && (
           <p className="text-sm text-gray-400 text-center mt-10">No courses available yet.</p>
         )}
-        {courses.map((c) => {
-          const enrolled = enrollments.some((e) => e.courseId === c.id)
+        {courses.length > 0 && available.length === 0 && (
+          <p className="text-sm text-gray-400 text-center mt-10">
+            You're enrolled in every available course. Find them under My Learning.
+          </p>
+        )}
+        {available.map((c) => {
           return (
             <Link
               key={c.id}
@@ -37,9 +45,6 @@ export default function Courses() {
               </div>
               <div className="flex items-center justify-between mt-3">
                 <span className="text-xs text-gray-400">{c.lessons.length} lessons · Free</span>
-                {enrolled && (
-                  <span className="text-xs text-brand-green font-medium">Enrolled</span>
-                )}
               </div>
             </Link>
           )
