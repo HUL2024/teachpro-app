@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { BookOpen, CheckCircle2, ListChecks, Award } from 'lucide-react'
 import StreakCard from '../components/StreakCard'
+import Avatar from '../components/Avatar'
 
 export default function Dashboard() {
   const { currentUser, enrollments, courses } = useApp()
@@ -32,6 +33,9 @@ export default function Dashboard() {
   return (
     <div className="pb-24">
       <div className="bg-navy text-white px-5 pt-6 pb-8 rounded-b-3xl">
+        <Link to="/profile" aria-label="Open your profile" className="inline-block mb-3">
+          <Avatar size={56} className="ring-2 ring-white/40" />
+        </Link>
         <p className="text-gray-300 text-sm">Welcome back,</p>
         <h1 className="text-xl font-bold">{currentUser?.fullName || 'Teacher'}!</h1>
       </div>

@@ -8,7 +8,11 @@ export default function Courses() {
 
   // Courses the learner is already enrolled in live under My Learning, so
   // this page only offers the ones they haven't started. Order is set by admins.
-  const available = courses.filter((c) => !enrollments.some((e) => e.courseId === c.id))
+  const notEnrolled = courses.filter((c) => !enrollments.some((e) => e.courseId === c.id))
+  // A course with no final assessment yet is unfinished, so it can't be
+  // enrolled in. It still shows (at the bottom) as "Coming soon".
+  const available = notEnrolled.filter((c) => c.finalAssessment.length > 0)
+  const comingSoon = notEnrolled.filter((c) => c.finalAssessment.length === 0)
 
   return (
     <div className="pb-24">
@@ -17,7 +21,7 @@ export default function Courses() {
         {courses.length === 0 && (
           <p className="text-sm text-gray-400 text-center mt-10">No courses available yet.</p>
         )}
-        {courses.length > 0 && available.length === 0 && (
+        {courses.length > 0 && notEnrolled.length === 0 && (
           <p className="text-sm text-gray-400 text-center mt-10">
             You're enrolled in every available course. Find them under My Learning.
           </p>
@@ -49,6 +53,26 @@ export default function Courses() {
             </Link>
           )
         })}
+
+        {comingSoon.map((c) => (
+          <div
+            key={c.id}
+            className="block bg-white rounded-2xl p-4 shadow-sm border border-gray-100 opacity-60"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[10px] uppercase tracking-wide text-gray-400 font-semibold">
+                  {c.category}
+                </span>
+                <p className="font-semibold text-navy mt-0.5">{c.title}</p>
+                <p className="text-xs text-gray-500 mt-1 line-clamp-2">{stripLessonMarkup(c.description)}</p>
+              </div>
+              <span className="text-[10px] bg-gray-100 text-gray-500 border border-gray-200 rounded-full px-2 py-0.5 whitespace-nowrap font-semibold">
+                Coming soon
+              </span>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

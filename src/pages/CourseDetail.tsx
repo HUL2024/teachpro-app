@@ -41,6 +41,8 @@ export default function CourseDetail() {
   const pct = Math.round((completedCount / course.lessons.length) * 100)
   const allLessonsDone = enrolled && completedCount >= course.lessons.length
   const readyForAssessment = allLessonsDone && !enrollment?.completed
+  // No final assessment yet = course is unfinished: new learners can't enroll.
+  const comingSoon = !enrolled && course.finalAssessment.length === 0
 
   function handleEnroll() {
     if (course) enroll(course.id)
@@ -62,6 +64,13 @@ export default function CourseDetail() {
               <div className="bg-brand-green h-2 rounded-full" style={{ width: `${pct}%` }} />
             </div>
             <p className="text-xs text-gray-500 mt-1">{pct}% Complete</p>
+          </div>
+        ) : comingSoon ? (
+          <div className="mt-4 bg-gray-100 border border-gray-200 rounded-xl p-3 text-center">
+            <p className="text-sm font-semibold text-gray-600">Coming soon</p>
+            <p className="text-xs text-gray-500 mt-0.5">
+              This course isn't ready yet. Enrolment opens once it is complete.
+            </p>
           </div>
         ) : (
           <button
