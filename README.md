@@ -350,7 +350,9 @@ specifically for this desktop use case.
 - `src/lib/streaks.ts` — study-streak and badge calculations, including the
   certificate badge levels (section 18)
 - `src/components/Avatar.tsx` — the round profile photo used on Home and in
-  the bottom navigation
+  the bottom navigation (with the certificate ring)
+- `src/lib/useCertificateStatus.ts` — the learner's certificate level and
+  courses-at-once limit, shared by the screens that need it
 - `src/lib/notes.ts` — notes & bookmarks, saved on the phone first and
   synced to Supabase (section 19)
 - `src/lib/feedback.ts` — course ratings and comments (section 20)
@@ -433,10 +435,29 @@ no Enroll button. Learners who were already enrolled keep access. In
 questions" note, and it becomes enrollable as soon as questions are added.
 This is enforced in the app; it is not a database rule.
 
-**Profile picture.** The learner's photo appears in three places: above
-"Welcome back" on the Home page (tap it to open Profile), on the Profile
-page, and as the Profile tab icon in the bottom navigation (with a green ring
-when selected). Learners without a photo see a plain person icon.
+**Profile picture.** The learner's photo appears in three places: beside
+the name in the Home header (tap it to open Profile), on the Profile page, and
+as the Profile tab icon in the bottom navigation. Learners without a photo see
+a plain person icon. Once a certificate has been issued, the photo gets a
+bronze / silver / gold ring (matching the certificate badge level) and the
+Home header shows a small chip such as "Gold Certified".
+
+**Courses at once.** Learners can only have a limited number of courses in
+progress at the same time (a course counts as in progress until it is
+completed). The limit depends on their certificate level:
+
+| Certificates issued | Level | Courses at once |
+|---|---|---|
+| 0 | none | 2 |
+| 1 | Certified | 4 |
+| 2 | Silver Certified | 6 |
+| 3 or more | Gold Certified | unlimited |
+
+At the limit, the Courses page shows a note, and the course page replaces
+the Enroll button with "Course limit reached" and a link to Certificates.
+Learners already enrolled in more courses than their limit keep them; they
+just can't add more. This is enforced in the app, not by a database rule. The
+numbers live in `activeCourseLimit` in `src/lib/streaks.ts`.
 
 **Home page (learner).** Shows the stats, the study streak card, and
 **Continue Learning**: up to the 3 in-progress courses the learner studied
@@ -455,12 +476,14 @@ last completed.
   Going (5 lessons), Dedicated (10 lessons), 3-Day Streak, 7-Day Streak,
   Quiz Star (100% on a lesson quiz), and Course Complete.
 
-- **Certificate badge (the highest badge):** shown as a larger card at the
-  top of the Badges section. It is earned when a certificate has been
-  **issued** (not just when a course is completed) and levels up with the
-  number of courses certified: **Certified** (1, bronze), **Silver
-  Certified** (2), **Gold Certified** (3 or more). Locked until the first
-  certificate is issued.
+- **Certificate badge (the highest badge):** shown as a large medallion card
+  at the top of the Badges section, in bronze, silver, or gold with a
+  padlock while locked. It is earned when a certificate has been **issued**
+  by an admin (not just when a course is completed) and levels up with the
+  number of courses certified: **Certified** (1), **Silver Certified** (2),
+  **Gold Certified** (3 or more). The card shows progress toward the next
+  level, the learner's perk (how many courses they can study at once, see
+  section 17), and a button to the Certificates page.
 
 Both are worked out from data the app already saves (when each lesson was
 completed, quiz scores, course completion), so they need **no extra
