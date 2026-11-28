@@ -40,7 +40,9 @@ export default function UpdateChecker() {
   }, [])
 
   useEffect(() => {
-    if (!GITHUB_REPO) return
+    // APK updates only make sense inside the installed Android app. On the
+    // website, updating just means reloading (handled by the banner above).
+    if (!GITHUB_REPO || !Capacitor.isNativePlatform()) return
     let active = true
 
     fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`)
