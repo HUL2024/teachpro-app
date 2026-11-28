@@ -47,8 +47,16 @@ export default function CourseDetail() {
   const comingSoon = !enrolled && course.finalAssessment.length === 0
   const limitReached = !enrolled && !comingSoon && status.atLimit
 
-  function handleEnroll() {
-    if (course) enroll(course.id)
+  const [enrolling, setEnrolling] = useState(false)
+  const [enrollError, setEnrollError] = useState('')
+
+  async function handleEnroll() {
+    if (!course || enrolling) return
+    setEnrolling(true)
+    setEnrollError('')
+    const res = await enroll(course.id)
+    setEnrolling(false)
+    if (!res.ok && res.error) setEnrollError(res.error)
   }
 
   return (
@@ -91,12 +99,16 @@ export default function CourseDetail() {
             </Link>
           </div>
         ) : (
-          <button
-            onClick={handleEnroll}
-            className="mt-4 bg-brand-green text-white font-semibold px-5 py-2.5 rounded-lg text-sm"
-          >
-            Enroll FREE
-          </button>
+          <div>
+            <button
+              onClick={handleEnroll}
+              disabled={enrolling}
+              className="mt-4 bg-brand-green text-white font-semibold px-5 py-2.5 rounded-lg text-sm disabled:opacity-60"
+            >
+              {enrolling ? 'Enrolling…' : 'Enroll FREE'}
+            </button>
+            {enrollError && <p className="text-xs text-red-600 mt-2">{enrollError}</p>}
+          </div>
         )}
 
         {readyForAssessment && (
