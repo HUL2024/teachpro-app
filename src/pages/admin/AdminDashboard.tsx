@@ -383,6 +383,7 @@ function UsersTab({ demoMode, isSuperAdmin }: { demoMode: boolean; isSuperAdmin:
   const [learners, setLearners] = useState<api.AdminLearnerRow[]>([])
   const [loading, setLoading] = useState(!demoMode)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
 
   async function loadAll() {
     setLoading(true)
@@ -391,16 +392,51 @@ function UsersTab({ demoMode, isSuperAdmin }: { demoMode: boolean; isSuperAdmin:
   }
 
   useEffect(() => {
-    if (!demoMode) loadAll()
+    if (demoMode) return
+    // Erase any learner-requested deletions whose 30 days are up, then list.
+    api.purgeExpiredDeletions().finally(loadAll)
   }, [demoMode])
 
-  async function handleToggleDisabled(l: api.AdminLearnerRow) {
-    const verb = l.isDisabled ? 'Enable' : 'Disable'
-    if (!confirm(`${verb} ${l.fullName}'s account?`)) return
+  async function runAction(
+    l: api.AdminLearnerRow,
+    action: () => Promise<{ ok: boolean; error?: string } | void>
+  ) {
     setBusyId(l.id)
-    await api.setLearnerDisabled(l.id, !l.isDisabled)
+    setActionError('')
+    const res = await action()
+    if (res && !res.ok) setActionError(res.error || 'Something went wrong. Please try again.')
     await loadAll()
     setBusyId(null)
+  }
+
+  function handleToggleDisabled(l: api.AdminLearnerRow) {
+    const verb = l.isDisabled ? 'Enable' : 'Disable'
+    if (!confirm(`${verb} ${l.fullName}'s account?`)) return
+    runAction(l, () => api.setLearnerDisabled(l.id, !l.isDisabled))
+  }
+
+  function handleBan(l: api.AdminLearnerRow) {
+    const reason = prompt(
+      `Ban ${l.fullName}?\n\nThey will see a ban message when they try to log in, and the phone number ${l.phone ?? ''} can never be registered again.\n\nReason (optional, only admins see it):`
+    )
+    if (reason === null) return
+    runAction(l, () => api.setLearnerBanned(l.id, true, reason.trim()))
+  }
+
+  function handleUnban(l: api.AdminLearnerRow) {
+    if (!confirm(`Unban ${l.fullName}? They will be able to log in again, and the phone number can be registered again.`)) return
+    runAction(l, () => api.setLearnerBanned(l.id, false))
+  }
+
+  function handleDelete(l: api.AdminLearnerRow) {
+    if (
+      !confirm(
+        `Permanently delete ${l.fullName}?\n\nTheir profile, photo, course progress, quiz scores, notes, feedback and certificate requests are erased immediately. This cannot be undone.` +
+          (l.accountStatus === 'banned' ? '\n\n(The phone number stays banned.)' : '')
+      )
+    )
+      return
+    runAction(l, () => api.deleteLearnerPermanently(l.id))
   }
 
   if (demoMode) {
@@ -419,39 +455,88 @@ function UsersTab({ demoMode, isSuperAdmin }: { demoMode: boolean; isSuperAdmin:
       <p className="text-xs text-gray-400 mb-3">
         {learners.length} registered learner{learners.length === 1 ? '' : 's'}
       </p>
+      {actionError && (
+        <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">
+          {actionError}
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        {learners.map((l) => (
-          <div key={l.id} className="bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-navy truncate">{l.fullName}</p>
-                <p className="text-xs text-gray-500 truncate">{l.phone}</p>
-                <p className="text-xs text-gray-400 mt-1">
-                  {l.school} · {l.country}
-                </p>
-                <p className="text-[10px] text-gray-300 mt-1">
-                  Joined {new Date(l.createdAt).toLocaleDateString()}
-                </p>
+        {learners.map((l) => {
+          const banned = l.accountStatus === 'banned'
+          const busy = busyId === l.id
+          return (
+            <div key={l.id} className="bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-navy truncate">{l.fullName}</p>
+                  <p className="text-xs text-gray-500 truncate">{l.phone}</p>
+                  <p className="text-xs text-gray-400 mt-1">
+                    {l.school} · {l.country}
+                  </p>
+                  <p className="text-[10px] text-gray-300 mt-1">
+                    Joined {new Date(l.createdAt).toLocaleDateString()}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  {banned && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-100 text-red-600">
+                      BANNED
+                    </span>
+                  )}
+                  {l.isDisabled && !banned && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-500">
+                      DISABLED
+                    </span>
+                  )}
+                  {l.accountStatus === 'suspended' && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-600">
+                      SUSPENDED BY USER
+                    </span>
+                  )}
+                  {l.accountStatus === 'pending_deletion' && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                      DELETING {l.deletionScheduledFor ? new Date(l.deletionScheduledFor).toLocaleDateString() : ''}
+                    </span>
+                  )}
+                </div>
               </div>
-              {l.isDisabled && (
-                <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-500">
-                  DISABLED
-                </span>
+              {banned && l.banReason && (
+                <p className="text-[11px] text-gray-500 mt-2">Ban reason: {l.banReason}</p>
+              )}
+              {isSuperAdmin && (
+                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">
+                  {!banned && (
+                    <button
+                      onClick={() => handleToggleDisabled(l)}
+                      disabled={busy}
+                      className={`text-xs font-medium disabled:opacity-50 ${
+                        l.isDisabled ? 'text-brand-green' : 'text-amber-600'
+                      }`}
+                    >
+                      {l.isDisabled ? 'Enable' : 'Disable'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => (banned ? handleUnban(l) : handleBan(l))}
+                    disabled={busy}
+                    className={`text-xs font-medium disabled:opacity-50 ${
+                      banned ? 'text-brand-green' : 'text-red-500'
+                    }`}
+                  >
+                    {banned ? 'Unban' : 'Ban'}
+                  </button>
+                  <button
+                    onClick={() => handleDelete(l)}
+                    disabled={busy}
+                    className="text-xs font-medium text-red-600 disabled:opacity-50"
+                  >
+                    {busy ? 'Working…' : 'Delete'}
+                  </button>
+                </div>
               )}
             </div>
-            {isSuperAdmin && (
-              <button
-                onClick={() => handleToggleDisabled(l)}
-                disabled={busyId === l.id}
-                className={`mt-2 text-xs font-medium disabled:opacity-50 ${
-                  l.isDisabled ? 'text-brand-green' : 'text-red-500'
-                }`}
-              >
-                {busyId === l.id ? 'Updating…' : l.isDisabled ? 'Enable Account' : 'Disable Account'}
-              </button>
-            )}
-          </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )
