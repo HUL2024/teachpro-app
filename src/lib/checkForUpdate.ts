@@ -67,5 +67,6 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   if (Capacitor.isNativePlatform()) return checkGithubRelease()
   const outdated = await isWebBuildOutdated()
   if (outdated) return { status: 'reload' }
-  return { status: 'up_to_date', current: APP_VERSION }
+  // The web app has no version number of its own to show.
+  return { status: 'up_to_date', current: '' }
 }

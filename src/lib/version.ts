@@ -1,9 +1,10 @@
-// Bump this every time you cut a new release, matching the git tag you
-// push (without the "v" -- e.g. tag `v1.1` pairs with APP_VERSION '1.1').
-export const APP_VERSION = '1.1'
+// The app's version is stamped automatically by the GitHub Actions build
+// (see .github/workflows/build-apk.yml): it becomes VITE_APP_VERSION here, the
+// Android versionName, and the GitHub Release tag. Nothing to bump by hand.
+// The fallback only applies to local/dev builds and other hosts (e.g. Vercel)
+// that don't set it.
+export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION || '1.0-dev'
 
-// Fill this in once you've pushed this project to GitHub, as
-// "your-username/your-repo-name". The update checker uses it to look up
-// the latest public release. Leave it blank to disable update checks
-// (e.g. while still testing locally before the repo exists).
+// "your-username/your-repo-name". The update checker uses it to look up the
+// latest public release. Leave it blank to disable update checks.
 export const GITHUB_REPO = 'HUL2024/teachpro-app'
