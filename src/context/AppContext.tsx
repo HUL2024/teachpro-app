@@ -313,6 +313,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   function enroll(courseId: string) {
     if (!currentUser) return
+    // Unfinished courses (no final assessment yet) can't be newly enrolled in.
+    // Learners who were already enrolled keep access.
+    const target = courses.find((c) => c.id === courseId)
+    const alreadyEnrolled = enrollments.some((e) => e.courseId === courseId)
+    if (!alreadyEnrolled && (!target || target.finalAssessment.length === 0)) return
     if (!DEMO_MODE) {
       api.ensureEnrollmentRow(currentUser.id, courseId).then(() => refreshLiveIdentity(currentUser.id))
       return
