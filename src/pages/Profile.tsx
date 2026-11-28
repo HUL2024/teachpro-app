@@ -5,8 +5,9 @@ import { useApp } from '../context/AppContext'
 import BadgesGrid from '../components/BadgesGrid'
 import { useCertificateStatus } from '../lib/useCertificateStatus'
 import { TIER_RING } from '../lib/streaks'
-import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu, Settings, RefreshCw } from 'lucide-react'
-import { checkForUpdate, type UpdateCheckResult } from '../lib/checkForUpdate'
+import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu, Settings, RefreshCw, Download } from 'lucide-react'
+import { Capacitor } from '@capacitor/core'
+import { checkForUpdate, getApkDownload, type UpdateCheckResult } from '../lib/checkForUpdate'
 
 export default function Profile() {
   const { currentUser, updateProfile, uploadAvatar, logOut, demoMode } = useApp()
@@ -62,7 +63,9 @@ export default function Profile() {
 
   async function runUpdateCheck() {
     setUpdateResult('checking')
-    setUpdateResult(await checkForUpdate())
+    // Installed Android app: look for a newer APK. Website: it updates itself,
+    // so the button offers the Android app download instead.
+    setUpdateResult(Capacitor.isNativePlatform() ? await checkForUpdate() : await getApkDownload())
   }
 
   return (
@@ -84,6 +87,22 @@ export default function Profile() {
                   className="block w-full bg-brand-green text-white font-semibold py-3 rounded-lg text-sm"
                 >
                   UPDATE NOW
+                </a>
+              </>
+            ) : updateResult.status === 'download' ? (
+              <>
+                {updateResult.version && (
+                  <p className="text-xs text-gray-400 mb-1">Latest version: {updateResult.version}</p>
+                )}
+                <h2 className="text-lg font-bold text-navy mb-1">Get the Android app</h2>
+                <p className="text-sm text-gray-500 mb-5">
+                  Install TeachPro on your phone. When prompted, allow your browser to install apps.
+                </p>
+                <a
+                  href={updateResult.downloadUrl}
+                  className="block w-full bg-brand-green text-white font-semibold py-3 rounded-lg text-sm"
+                >
+                  DOWNLOAD APK
                 </a>
               </>
             ) : updateResult.status === 'reload' ? (
@@ -142,8 +161,12 @@ export default function Profile() {
                   }}
                   className="w-full flex items-center gap-3 px-4 py-3 text-sm text-navy hover:bg-gray-50 border-t border-gray-100"
                 >
-                  <RefreshCw size={16} className="text-gray-400" />
-                  Check for Updates
+                  {Capacitor.isNativePlatform() ? (
+                    <RefreshCw size={16} className="text-gray-400" />
+                  ) : (
+                    <Download size={16} className="text-gray-400" />
+                  )}
+                  {Capacitor.isNativePlatform() ? 'Check for Updates' : 'Download Android App'}
                 </button>
               </div>
             )}
