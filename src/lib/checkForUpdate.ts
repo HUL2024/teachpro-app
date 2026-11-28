@@ -13,6 +13,8 @@ export type UpdateCheckResult =
   | { status: 'available'; current: string; version: string; downloadUrl: string; notes: string }
   // Web app: a newer build has been deployed; reloading loads it.
   | { status: 'reload' }
+  // Web app: the Android app is available to download.
+  | { status: 'download'; downloadUrl: string; version?: string }
   | { status: 'error'; message: string }
 
 // Web app: asks the server which build is live and compares it with the build
@@ -69,4 +71,34 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   if (outdated) return { status: 'reload' }
   // The web app has no version number of its own to show.
   return { status: 'up_to_date', current: '' }
+}
+
+// Web app: lets people who don't have the Android app get it. The website
+// updates itself, so this is what its menu button is for. Uses the newest
+// release's APK; if GitHub's API can't be read (rate limit, etc.), falls back
+// to GitHub's permanent "latest release" download link.
+export async function getApkDownload(): Promise<UpdateCheckResult> {
+  if (!GITHUB_REPO) return { status: 'error', message: 'Downloads are not set up yet.' }
+  const fallback = `https://github.com/${GITHUB_REPO}/releases/latest/download/app-debug.apk`
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`)
+    if (res.ok) {
+      const data = await res.json()
+      const apk = (data.assets || []).find((a: { name?: string }) => a.name?.endsWith('.apk'))
+      if (apk) {
+        return {
+          status: 'download',
+          downloadUrl: apk.browser_download_url,
+          version: String(data.tag_name || '').replace(/^v/i, '') || undefined,
+        }
+      }
+      return { status: 'error', message: 'The Android app has not been published yet. Check back soon.' }
+    }
+    if (res.status === 404) {
+      return { status: 'error', message: 'The Android app has not been published yet. Check back soon.' }
+    }
+    return { status: 'download', downloadUrl: fallback }
+  } catch {
+    return { status: 'error', message: 'No internet connection. Check your network and try again.' }
+  }
 }
