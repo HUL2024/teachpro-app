@@ -18,6 +18,7 @@ import Terms from './pages/Terms'
 import Privacy from './pages/Privacy'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminCoursePreview from './pages/admin/AdminCoursePreview'
+import Notes from './pages/Notes'
 import UpdateChecker from './components/UpdateChecker'
 
 function Protected({ children }: { children: React.ReactNode }) {
@@ -125,6 +126,14 @@ function AppRoutes() {
         element={
           <Protected>
             <FinalAssessment />
+          </Protected>
+        }
+      />
+      <Route
+        path="/notes"
+        element={
+          <Protected>
+            <Notes />
           </Protected>
         }
       />
