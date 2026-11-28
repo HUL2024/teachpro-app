@@ -2,9 +2,11 @@ import { Link } from 'react-router-dom'
 import TopBar from '../components/TopBar'
 import { stripLessonMarkup } from '../components/LessonContent'
 import { useApp } from '../context/AppContext'
+import { useCertificateStatus } from '../lib/useCertificateStatus'
 
 export default function Courses() {
   const { enrollments, courses } = useApp()
+  const status = useCertificateStatus()
 
   // Courses the learner is already enrolled in live under My Learning, so
   // this page only offers the ones they haven't started. Order is set by admins.
@@ -18,6 +20,16 @@ export default function Courses() {
     <div className="pb-24">
       <TopBar title="Courses" />
       <div className="px-4 py-4 space-y-3">
+        {status.atLimit && available.length > 0 && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-800">
+            You're studying {status.active} course{status.active === 1 ? '' : 's'}, the most you can do at once.
+            Finish one, or{' '}
+            <Link to="/certificates" className="font-semibold underline">
+              {status.tier === 0 ? 'earn a certificate' : 'earn another certificate'}
+            </Link>{' '}
+            to study more at the same time.
+          </div>
+        )}
         {courses.length === 0 && (
           <p className="text-sm text-gray-400 text-center mt-10">No courses available yet.</p>
         )}

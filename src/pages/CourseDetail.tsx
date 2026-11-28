@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom'
 import TopBar from '../components/TopBar'
 import LessonContent from '../components/LessonContent'
 import RateCourse from '../components/RateCourse'
+import { useCertificateStatus } from '../lib/useCertificateStatus'
 import { useApp } from '../context/AppContext'
 import { quizUnlockInfo, formatTimeRemaining } from '../lib/lessonLock'
 import {
@@ -20,6 +21,7 @@ export default function CourseDetail() {
   const { courseId } = useParams()
   const navigate = useNavigate()
   const { enrollments, enroll, courses } = useApp()
+  const status = useCertificateStatus()
   const course = courses.find((c) => c.id === courseId)
 
   // Which lesson's quiz review is expanded under "Your Scores".
@@ -43,6 +45,7 @@ export default function CourseDetail() {
   const readyForAssessment = allLessonsDone && !enrollment?.completed
   // No final assessment yet = course is unfinished: new learners can't enroll.
   const comingSoon = !enrolled && course.finalAssessment.length === 0
+  const limitReached = !enrolled && !comingSoon && status.atLimit
 
   function handleEnroll() {
     if (course) enroll(course.id)
@@ -71,6 +74,21 @@ export default function CourseDetail() {
             <p className="text-xs text-gray-500 mt-0.5">
               This course isn't ready yet. Enrolment opens once it is complete.
             </p>
+          </div>
+        ) : limitReached ? (
+          <div className="mt-4 bg-amber-50 border border-amber-200 rounded-xl p-3 text-center">
+            <p className="text-sm font-semibold text-amber-800">Course limit reached</p>
+            <p className="text-xs text-amber-700 mt-0.5">
+              You're already studying {status.active} course{status.active === 1 ? '' : 's'}. Finish one to start
+              this, or {status.tier === 0 ? 'earn a certificate' : 'earn another certificate'} to study more at the
+              same time.
+            </p>
+            <Link
+              to="/certificates"
+              className="inline-block mt-2 text-xs font-semibold text-navy underline"
+            >
+              Go to Certificates
+            </Link>
           </div>
         ) : (
           <button

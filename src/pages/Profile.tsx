@@ -3,10 +3,13 @@ import { useNavigate, Link } from 'react-router-dom'
 import TopBar from '../components/TopBar'
 import { useApp } from '../context/AppContext'
 import BadgesGrid from '../components/BadgesGrid'
+import { useCertificateStatus } from '../lib/useCertificateStatus'
+import { TIER_RING } from '../lib/streaks'
 import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu } from 'lucide-react'
 
 export default function Profile() {
   const { currentUser, updateProfile, uploadAvatar, logOut, demoMode } = useApp()
+  const { tier } = useCertificateStatus()
   const navigate = useNavigate()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -79,7 +82,9 @@ export default function Profile() {
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploadingPhoto}
-            className="relative bg-navy rounded-full w-20 h-20 flex items-center justify-center overflow-hidden"
+            className={`relative bg-navy rounded-full w-20 h-20 flex items-center justify-center overflow-hidden ${
+              tier > 0 ? `ring-4 ring-offset-2 ${TIER_RING[tier]}` : ''
+            }`}
           >
             {currentUser.photoUrl ? (
               <img src={currentUser.photoUrl} alt="" className="w-full h-full object-cover" />

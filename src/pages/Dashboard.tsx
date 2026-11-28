@@ -3,9 +3,11 @@ import { useApp } from '../context/AppContext'
 import { BookOpen, CheckCircle2, ListChecks, Award } from 'lucide-react'
 import StreakCard from '../components/StreakCard'
 import Avatar from '../components/Avatar'
+import { useCertificateStatus } from '../lib/useCertificateStatus'
 
 export default function Dashboard() {
   const { currentUser, enrollments, courses } = useApp()
+  const cert = useCertificateStatus()
 
   const coursesEnrolled = enrollments.length
   const coursesCompleted = enrollments.filter((e) => e.completed).length
@@ -32,12 +34,27 @@ export default function Dashboard() {
 
   return (
     <div className="pb-24">
-      <div className="bg-navy text-white px-5 pt-6 pb-8 rounded-b-3xl">
-        <Link to="/profile" aria-label="Open your profile" className="inline-block mb-3">
-          <Avatar size={56} className="ring-2 ring-white/40" />
-        </Link>
-        <p className="text-gray-300 text-sm">Welcome back,</p>
-        <h1 className="text-xl font-bold">{currentUser?.fullName || 'Teacher'}!</h1>
+      <div className="bg-navy text-white px-5 pt-5 pb-8 rounded-b-3xl">
+        <div className="flex items-center gap-4">
+          <Link to="/profile" aria-label="Open your profile" className="shrink-0">
+            <Avatar size={64} tierRing className="ring-2 ring-white/40" />
+          </Link>
+          <div className="min-w-0">
+            <p className="text-gray-300 text-sm">Welcome back,</p>
+            <h1 className="text-xl font-bold leading-tight break-words">
+              {currentUser?.fullName || 'Teacher'}!
+            </h1>
+            {cert.tier > 0 && (
+              <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] font-semibold bg-white/15 rounded-full px-2 py-0.5">
+                <Award
+                  size={12}
+                  className={cert.tier === 1 ? 'text-orange-300' : cert.tier === 2 ? 'text-slate-200' : 'text-gold'}
+                />
+                {cert.label}
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="px-4 -mt-5 grid grid-cols-2 gap-3">
