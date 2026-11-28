@@ -8,7 +8,13 @@ export default function Login() {
   const navigate = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
+  // A disabled/banned account that was signed out in the background leaves
+  // its reason here so the person is never dropped at login with no message.
+  const [error, setError] = useState(() => {
+    const notice = sessionStorage.getItem('teachpro_login_notice') || ''
+    if (notice) sessionStorage.removeItem('teachpro_login_notice')
+    return notice
+  })
   const [submitting, setSubmitting] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
