@@ -26,17 +26,41 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # One automatic version number for everything, so nothing has to be
+      # bumped by hand: a pushed tag like v2.0 uses 2.0; any other build uses
+      # 1.<run number> (so build #100 is version 1.100). The same number goes
+      # into the web code (shown in the app), the Android versionName, and the
+      # GitHub Release tag the in-app update check looks for.
+      - name: Compute app version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="1.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Building TeachPro $VERSION"
+
       - name: Install dependencies
         run: npm install
 
       - name: Build web app
         run: npm run build
         env:
+          VITE_APP_VERSION: ${{ env.APP_VERSION }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
+
+      - name: Stamp Android version
+        run: |
+          # versionCode must go up with every build so Android installs the
+          # new APK over the old one; versionName is what the phone shows.
+          sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/" android/app/build.gradle
+          sed -i -E "s/versionName \"[^\"]*\"/versionName \"${APP_VERSION}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
@@ -67,16 +91,19 @@ jobs:
           name: TeachPro-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
-      # Only runs when you push a version tag (e.g. `git tag v1.1 && git push
-      # origin v1.1`). This publishes the APK as a public GitHub Release
-      # asset -- anyone can download it directly, no GitHub account needed.
-      # This is the link the in-app "Update Now" button opens.
+      # Publishes the APK as a public GitHub Release (anyone can download it,
+      # no GitHub account needed). Runs for every build on main and for version
+      # tags, so each upload produces an update the in-app "Update Now" button
+      # and "Check for Updates" can find.
       - name: Publish GitHub Release with APK
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.APP_VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: TeachPro ${{ env.APP_VERSION }}
+          body: Automated build ${{ env.APP_VERSION }}.
+          make_latest: true
           files: android/app/build/outputs/apk/debug/app-debug.apk
-          name: TeachPro ${{ github.ref_name }}
-          body: Automated build for ${{ github.ref_name }}.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
