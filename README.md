@@ -561,3 +561,21 @@ The app is designed to stay within the free plan (roughly 500 MB database,
 - Not built yet, by choice: offline lesson downloads and per-course
   discussion. If discussion is added, build it without live updates (free
   plan has a low live-connection limit) and with admin moderation.
+
+
+---
+
+## Account suspension, deletion and bans
+
+Run `add-account-deletion.sql` once in Supabase -> SQL Editor (after
+`supabase_schema.sql` and `security-fixes.sql`). Then optionally enable the
+`pg_cron` extension and schedule the daily purge shown at the bottom of that
+file, so 30-day deletions happen on time.
+
+- **Learner -> Profile -> Account Settings -> Delete account**: *Suspend*
+  (log in again any time to come back) or *Delete permanently* (data erased
+  after 30 days; logging in within 30 days offers "Cancel deletion").
+- **Admin -> Users (super admin)**: Disable/Enable, Ban/Unban, Delete.
+  Ban shows a ban message at login and blocks the phone number from ever
+  registering again. Delete erases everything at once (a banned number stays
+  banned).
