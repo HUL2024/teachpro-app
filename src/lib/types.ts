@@ -1,4 +1,4 @@
-export type CertificateStatus = 'not_requested' | 'pending' | 'issued'
+export type CertificateStatus = 'not_requested' | 'pending' | 'issued' | 'rejected'
 
 export type AccountStatus = 'active' | 'suspended' | 'banned' | 'pending_deletion'
 

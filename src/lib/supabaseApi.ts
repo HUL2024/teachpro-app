@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import type { ContinueCourse } from './continueCourse'
+import { normalizeCertRef, BAD_REF_MESSAGE } from './certRef'
 import type { Learner, AdminAccount, Enrollment, CertificateRequest, Course } from './types'
 import { phoneToAuthEmail, loginInputToAuthEmail, normalizePhoneDigits } from './phoneAuth'
 
@@ -354,6 +355,7 @@ export async function fetchCertRequests(learnerId: string): Promise<CertificateR
     .from('certificate_requests')
     .select('*')
     .eq('learner_id', learnerId)
+    .order('requested_at', { ascending: true })
   if (error || !data) return []
   return data.map(rowToCertRequest)
 }
@@ -480,6 +482,9 @@ export async function requestCertificateRemote(
   courseId: string,
   transactionRef?: string
 ): Promise<{ ok: boolean; error?: string }> {
+  const cleanRef = normalizeCertRef(transactionRef)
+  if (!cleanRef) return { ok: false, error: BAD_REF_MESSAGE }
+
   // Block a second request for the same course while one is already
   // pending or issued -- stops accidental double-submission.
   const { data: existing } = await supabase!
@@ -502,7 +507,7 @@ export async function requestCertificateRemote(
   const { error } = await supabase!.from('certificate_requests').insert({
     learner_id: learnerId,
     course_id: courseId,
-    transaction_ref: transactionRef,
+    transaction_ref: cleanRef,
   })
 
   if (error) {
@@ -514,6 +519,8 @@ export async function requestCertificateRemote(
         error: 'This transaction reference has already been used for a certificate request.',
       }
     }
+    // Check constraint on transaction_ref (database-side copy of the rule).
+    if (error.code === '23514') return { ok: false, error: BAD_REF_MESSAGE }
     return { ok: false, error: error.message }
   }
   return { ok: true }
@@ -807,10 +814,11 @@ export interface AdminCertRequest {
   learnerName: string
   learnerPhone: string
   requestedAt: string
-  status: 'pending' | 'issued'
+  status: 'pending' | 'issued' | 'rejected'
   transactionRef?: string
   issuedAt?: string
   certificateUrl?: string
+  rejectionReason?: string
 }
 
 export async function fetchAllCertRequestsAdmin(): Promise<AdminCertRequest[]> {
@@ -830,7 +838,34 @@ export async function fetchAllCertRequestsAdmin(): Promise<AdminCertRequest[]> {
     transactionRef: row.transaction_ref ?? undefined,
     issuedAt: row.issued_at ?? undefined,
     certificateUrl: row.certificate_url ?? undefined,
+    rejectionReason: row.rejection_reason ?? undefined,
   }))
+}
+
+// Admin rejects a still-pending request (e.g. fake or reused payment
+// reference). The learner sees a "contact TeachPro Admin" notice and may
+// submit a new request. The rejected reference stays blocked from reuse.
+export async function rejectCertificateRemote(
+  requestId: string,
+  adminId: string,
+  reason?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase!
+    .from('certificate_requests')
+    .update({
+      status: 'rejected',
+      rejected_at: new Date().toISOString(),
+      rejected_by: adminId,
+      rejection_reason: reason?.trim() || null,
+    })
+    .eq('id', requestId)
+    .eq('status', 'pending')
+    .select('id')
+  if (error) return { ok: false, error: error.message }
+  if (!data || data.length === 0) {
+    return { ok: false, error: 'This request is no longer pending.' }
+  }
+  return { ok: true }
 }
 
 export async function markCertificateIssuedRemote(
