@@ -28,6 +28,7 @@ export default function Certificates() {
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
 
+  const [popup, setPopup] = useState('')
   const [showPayFor, setShowPayFor] = useState<string | null>(preselectCourseId || null)
   const [txnRef, setTxnRef] = useState('')
   const [txnError, setTxnError] = useState('')
@@ -84,6 +85,11 @@ export default function Certificates() {
     const res = await requestCertificate(courseId, trimmed)
     setSubmitting(false)
     if (!res.ok) {
+      // Reference problems get a popup; everything else stays inline.
+      if (res.code === 'ref_rejected' || res.code === 'ref_used') {
+        setPopup(res.error || 'Please check your reference and try again.')
+        return
+      }
       setTxnError(res.error || 'Could not submit your request.')
       return
     }
@@ -282,6 +288,20 @@ export default function Certificates() {
           )
         })}
       </div>
+
+      {popup && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center px-6">
+          <div className="bg-white rounded-2xl p-5 w-full max-w-sm shadow-xl">
+            <p className="text-sm text-navy font-medium leading-relaxed">{popup}</p>
+            <button
+              onClick={() => setPopup('')}
+              className="w-full bg-navy text-white font-semibold py-2.5 rounded-lg text-sm mt-4"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
