@@ -1,3 +1,4 @@
+import { normalizeCertRef, BAD_REF_MESSAGE } from '../lib/certRef'
 import { createContext, useContext, useEffect, useState, type ReactNode, useRef } from 'react'
 import { certificateTier, countIssuedCertificates, activeCourseLimit } from '../lib/streaks'
 import { DEMO_MODE, supabase } from '../lib/supabase'
@@ -580,8 +581,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     transactionRef?: string
   ): Promise<{ ok: boolean; error?: string }> {
     if (!currentUser) return { ok: false, error: 'Not logged in.' }
+    const cleanRef = normalizeCertRef(transactionRef)
+    if (!cleanRef) return { ok: false, error: BAD_REF_MESSAGE }
     if (!DEMO_MODE) {
-      const res = await api.requestCertificateRemote(currentUser.id, courseId, transactionRef)
+      const res = await api.requestCertificateRemote(currentUser.id, courseId, cleanRef)
       if (res.ok) await refreshLiveIdentity(currentUser.id)
       return res
     }
@@ -595,10 +598,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ) {
       return { ok: false, error: 'You already have a certificate request for this course.' }
     }
-    if (
-      transactionRef &&
-      demoState.certRequests.some((c) => c.transactionRef === transactionRef)
-    ) {
+    if (demoState.certRequests.some((c) => c.transactionRef === cleanRef)) {
       return {
         ok: false,
         error: 'This transaction reference has already been used for a certificate request.',
@@ -614,7 +614,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           learnerId: currentUser.id,
           requestedAt: new Date().toISOString(),
           status: 'pending',
-          transactionRef,
+          transactionRef: cleanRef,
         },
       ],
     }))
