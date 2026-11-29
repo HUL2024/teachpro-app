@@ -4,6 +4,7 @@ import TopBar from '../components/TopBar'
 import { toDriveDownloadUrl } from '../lib/driveLink'
 import { useApp } from '../context/AppContext'
 import { DEMO_MODE } from '../lib/supabase'
+import { normalizeCertRef, BAD_REF_MESSAGE } from '../lib/certRef'
 import { fetchContinueCourse } from '../lib/supabaseApi'
 import { pickContinueCourse, type ContinueCourse } from '../lib/continueCourse'
 import { ArrowRight, Award, BookOpen, Clock, Download, Eye, Lock, Phone } from 'lucide-react'
@@ -72,7 +73,11 @@ export default function Certificates() {
   async function handleRequest(courseId: string) {
     const trimmed = txnRef.trim()
     if (!trimmed) {
-      setTxnError('Enter your transaction reference or sender name before submitting.')
+      setTxnError('Enter your transaction reference before submitting.')
+      return
+    }
+    if (!normalizeCertRef(trimmed)) {
+      setTxnError(BAD_REF_MESSAGE)
       return
     }
     setSubmitting(true)
@@ -187,7 +192,13 @@ export default function Certificates() {
               </div>
 
               <div className="mt-3">
-                {status === 'not_requested' && (
+                {status === 'rejected' && (
+                  <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2.5 text-xs text-red-700 mb-2">
+                    Your certificate request could not be approved. Please contact TeachPro Admin
+                    on +231 88 852 4563.
+                  </div>
+                )}
+                {(status === 'not_requested' || status === 'rejected') && (
                   <button
                     onClick={() => setShowPayFor(course.id)}
                     className="w-full bg-gold text-navy font-semibold py-2.5 rounded-lg text-sm"
@@ -231,13 +242,13 @@ export default function Certificates() {
                 )}
               </div>
 
-              {showPayFor === course.id && status === 'not_requested' && (
+              {showPayFor === course.id && (status === 'not_requested' || status === 'rejected') && (
                 <div className="mt-3 bg-gray-50 border border-gray-200 rounded-xl p-3">
                   <p className="text-xs font-semibold text-navy mb-1">How to pay</p>
                   <p className="text-xs text-gray-600 leading-relaxed">
                     Certificates are issued after manual payment confirmation. Send your
                     certificate fee via Mobile Money to the number below, then enter your
-                    transaction reference / sender name so an admin can confirm it.
+                    transaction reference so an admin can confirm it.
                   </p>
                   <div className="flex items-center gap-2 mt-2 text-sm font-medium text-navy">
                     <Phone size={14} />
@@ -249,7 +260,8 @@ export default function Certificates() {
                       setTxnRef(e.target.value)
                       if (txnError) setTxnError('')
                     }}
-                    placeholder="Transaction reference or sender name"
+                    placeholder="Transaction reference"
+                    inputMode="numeric"
                     className="input mt-2"
                   />
                   {txnError && <p className="text-xs text-red-600 mt-1">{txnError}</p>}
