@@ -29,6 +29,7 @@ import {
   UploadCloud,
   ShieldCheck,
   CheckCircle2,
+  XCircle,
   Eye,
 } from 'lucide-react'
 
@@ -245,11 +246,27 @@ function CertificatesTab({
   const [certLink, setCertLink] = useState('')
   const [linkError, setLinkError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [rejectError, setRejectError] = useState('')
 
   function openIssueDialog(requestId: string) {
     setIssuingFor(requestId)
     setCertLink('')
     setLinkError('')
+  }
+
+  async function handleReject(requestId: string, learnerName: string) {
+    if (!currentAdminId) return
+    if (
+      !confirm(
+        `Reject ${learnerName}'s certificate request?\n\nThey will be told to contact TeachPro Admin, and this payment reference stays blocked from reuse.`
+      )
+    )
+      return
+    const reason = prompt('Reason (optional, only admins see it):') ?? ''
+    setRejectError('')
+    const res = await api.rejectCertificateRemote(requestId, currentAdminId, reason)
+    if (!res.ok) setRejectError(res.error || 'Could not reject this request.')
+    await refreshCertRequests()
   }
 
   async function handleConfirmIssue() {
@@ -299,6 +316,8 @@ function CertificatesTab({
         <p className="text-sm text-gray-400 text-center mt-10">No certificate requests yet.</p>
       )}
 
+      {rejectError && <p className="text-xs text-red-600">{rejectError}</p>}
+
       {!demoMode && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {liveCertRequests.map((r) => {
@@ -313,6 +332,9 @@ function CertificatesTab({
                   Requested {new Date(r.requestedAt).toLocaleString()}
                 </p>
                 {r.transactionRef && <p className="text-xs text-gray-500 mt-1">Ref: {r.transactionRef}</p>}
+                {r.status === 'rejected' && r.rejectionReason && (
+                  <p className="text-xs text-red-600 mt-1">Rejected: {r.rejectionReason}</p>
+                )}
 
                 {issuingFor === r.id ? (
                   <div className="mt-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
@@ -349,19 +371,32 @@ function CertificatesTab({
                   <div className="flex items-center justify-between mt-2">
                     <span
                       className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                        r.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'
+                        r.status === 'pending'
+                          ? 'bg-amber-100 text-amber-700'
+                          : r.status === 'rejected'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-green-100 text-green-700'
                       }`}
                     >
                       {r.status.toUpperCase()}
                     </span>
                     {r.status === 'pending' && (
-                      <button
-                        onClick={() => openIssueDialog(r.id)}
-                        className="flex items-center gap-1 bg-brand-green text-white text-xs font-semibold px-3 py-1.5 rounded-lg"
-                      >
-                        <CheckCircle2 size={14} />
-                        Confirm & Issue
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleReject(r.id, r.learnerName)}
+                          className="flex items-center gap-1 bg-red-50 text-red-600 border border-red-200 text-xs font-semibold px-3 py-1.5 rounded-lg"
+                        >
+                          <XCircle size={14} />
+                          Reject
+                        </button>
+                        <button
+                          onClick={() => openIssueDialog(r.id)}
+                          className="flex items-center gap-1 bg-brand-green text-white text-xs font-semibold px-3 py-1.5 rounded-lg"
+                        >
+                          <CheckCircle2 size={14} />
+                          Confirm & Issue
+                        </button>
+                      </div>
                     )}
                   </div>
                 )}
