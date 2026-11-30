@@ -36,6 +36,51 @@ export default function Courses() {
   const available = filtered.filter((c) => c.finalAssessment.length > 0)
   const comingSoon = filtered.filter((c) => c.finalAssessment.length === 0)
 
+  // When nothing matches, suggest similar courses instead of leaving the page
+  // empty: courses sharing the start of any word the learner typed, best match
+  // first. If none are similar, suggest every course they can start.
+  const noMatch = filtering && notEnrolled.length > 0 && filtered.length === 0
+  const startable = notEnrolled.filter((c) => c.finalAssessment.length > 0)
+  const queryStems = needle
+    .split(/\s+/)
+    .filter((w) => w.length >= 3)
+    .map((w) => w.slice(0, 3))
+  const score = (c: (typeof notEnrolled)[number]) => {
+    const hay = `${c.title} ${c.category} ${stripLessonMarkup(c.description)}`.toLowerCase()
+    return queryStems.filter((stem) => hay.includes(stem)).length
+  }
+  const scored = startable
+    .map((c) => ({ c, n: score(c) }))
+    .filter((x) => x.n > 0)
+    .sort((x, y) => y.n - x.n)
+  const similar = scored.length > 0 ? scored.map((x) => x.c) : startable
+
+  const renderAvailable = (c: (typeof notEnrolled)[number]) => (
+    <Link
+      key={c.id}
+      to={`/courses/${c.id}`}
+      className="block bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <span className="text-[10px] uppercase tracking-wide text-brand-green font-semibold">
+            {c.category}
+          </span>
+          <p className="font-semibold text-navy mt-0.5">{c.title}</p>
+          <p className="text-xs text-gray-500 mt-1 line-clamp-2">{stripLessonMarkup(c.description)}</p>
+        </div>
+        {c.isDemo && (
+          <span className="text-[9px] bg-gold/20 text-gold border border-gold/40 rounded-full px-2 py-0.5 whitespace-nowrap">
+            Demo
+          </span>
+        )}
+      </div>
+      <div className="flex items-center justify-between mt-3">
+        <span className="text-xs text-gray-400">{c.lessons.length} lessons · Free</span>
+      </div>
+    </Link>
+  )
+
   return (
     <div className="pb-24">
       <TopBar title="Courses" />
@@ -98,36 +143,20 @@ export default function Courses() {
             You're enrolled in every available course. Find them under My Learning.
           </p>
         )}
-        {filtering && notEnrolled.length > 0 && filtered.length === 0 && (
-          <p className="text-sm text-gray-400 text-center mt-10">No courses match your search.</p>
+        {noMatch && (
+          <>
+            <p className="text-sm text-gray-400 text-center mt-6">No courses match your search.</p>
+            {similar.length > 0 && (
+              <>
+                <p className="text-[11px] uppercase tracking-wide text-gray-500 font-semibold pt-2">
+                  Courses similar to your search:
+                </p>
+                {similar.map(renderAvailable)}
+              </>
+            )}
+          </>
         )}
-        {available.map((c) => {
-          return (
-            <Link
-              key={c.id}
-              to={`/courses/${c.id}`}
-              className="block bg-white rounded-2xl p-4 shadow-sm border border-gray-100"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <span className="text-[10px] uppercase tracking-wide text-brand-green font-semibold">
-                    {c.category}
-                  </span>
-                  <p className="font-semibold text-navy mt-0.5">{c.title}</p>
-                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">{stripLessonMarkup(c.description)}</p>
-                </div>
-                {c.isDemo && (
-                  <span className="text-[9px] bg-gold/20 text-gold border border-gold/40 rounded-full px-2 py-0.5 whitespace-nowrap">
-                    Demo
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-between mt-3">
-                <span className="text-xs text-gray-400">{c.lessons.length} lessons · Free</span>
-              </div>
-            </Link>
-          )
-        })}
+        {available.map(renderAvailable)}
 
         {comingSoon.map((c) => (
           <div
