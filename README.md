@@ -170,7 +170,8 @@ data — not something a developer has to touch in code. An admin with the
 - **Add a course** — title, category, description.
 - **Add a lesson** — title, YouTube video link, text content, practical
   example, photos (image URLs), and Google Drive file links. Reorder
-  lessons with the up/down arrows.
+  lessons with the up/down arrows. Pictures can also go inside the lesson
+  text (see section 23).
 - **Manage a lesson's quiz** — click into a lesson to add/edit/delete its
   quiz questions (up to ~10 per lesson). A learner needs 70%+ across all of
   them to unlock the next lesson.
@@ -347,6 +348,10 @@ specifically for this desktop use case.
 - `src/lib/version.ts` — the app's own version number and GitHub repo, used
   by the in-app update checker
 - `src/lib/lessonLock.ts` — the 24-hour lesson pacing logic
+- `src/components/LessonContent.tsx` — renders lesson text, headings,
+  gold terms, and pictures (section 23)
+- `src/lib/driveLink.ts` — Google Drive link helpers (downloads and images)
+- `src/lib/certRef.ts` — certificate payment-reference check and messages
 - `src/lib/streaks.ts` — study-streak and badge calculations, including the
   certificate badge levels (section 18)
 - `src/components/Avatar.tsx` — the round profile photo used on Home and in
@@ -388,7 +393,9 @@ latest decision:
 2. Learner taps "Request Certificate," sends payment manually via Mobile
    Money to +231 88 852 4563, and submits a transaction reference in the
    app. That reference can't be reused on a second request — it's unique
-   across the whole platform.
+   across the whole platform. The reference must be a number of the right
+   length; anything else is rejected with "Please contact TeachPro Admin".
+   The exact rule is deliberately not shown in the app (see section 24).
 3. Request sits as "pending" until an admin manually confirms the payment.
 4. Admin clicks "Confirm & Issue," pastes in the Google Drive link to the
    finished certificate, and it's delivered back to the learner through the
@@ -545,6 +552,11 @@ optional `seed-demo-courses.sql`), then `security-fixes.sql`.
 8. `security-fixes.sql` — tightens security policies and functions. It is
    safe to re-run, and is meant to run **after** the older `add-*` and
    `fix-*` files.
+9. `add-cert-ref-and-reject.sql` — payment-reference format rule and the
+   admin "Reject" status for certificate requests
+10. `add-cert-ref-abuse-guard.sql` — reference-reuse checks, automatic
+    account disabling, and delete for rejected requests (section 24). Run
+    it after #9.
 
 ## 22. Supabase free plan: what to keep in mind
 
@@ -564,6 +576,71 @@ The app is designed to stay within the free plan (roughly 500 MB database,
 
 
 ---
+
+## 23. Pictures inside lessons
+
+A lesson's text can show pictures between paragraphs. Put an image marker
+on its **own line**, where the picture should appear:
+
+```
+A well-arranged room helps students focus.
+
+![Row layout with the teacher's desk at the front](https://drive.google.com/file/d/FILE_ID/view)
+
+## Key Terms
+```
+
+- The `!` at the start is required. Without it the line is just a link.
+- The text in the square brackets is the **caption**. It is optional:
+  `![](link)` shows the picture with no caption.
+- Images live in **Google Drive**. Set each file to **"Anyone with the
+  link"** and paste the normal share link. The app converts it to an
+  address that can load as a picture (`toDriveImageUrl` in
+  `src/lib/driveLink.ts`). Non-Drive `https://` links also work.
+- If a picture can't load (private file, wrong link, Drive busy), the
+  lesson still reads fine: the caption is shown instead, or nothing if
+  there is no caption.
+- On the **web**, tapping a picture opens it full screen to zoom (tap or
+  press Esc to close). In the installed **app** there is no zoom.
+- It works the same in the admin lesson editor and in the bulk course
+  import (`CONTENT:` section). Images are optional, never required. The
+  import template shows an example.
+- Tips: keep files small (about 300 KB or less) for learners on mobile
+  data, use one or two pictures per lesson, and only use images you have
+  the right to use. Profile photos are separate and stay in Supabase.
+- Code: `src/components/LessonContent.tsx` (rendering) and
+  `src/lib/courseImportParser.ts` (import template).
+
+## 24. Certificate request checks and the admin Issued / Rejected pages
+
+- Certificates admin area now has three pages: **Certificates** (pending
+  only), **Issued**, and **Rejected**.
+- **Reject**: on a pending request, admins can reject it (for example a
+  fake payment reference). The learner sees a "contact TeachPro Admin"
+  notice and can submit a new request. The rejected reference stays
+  blocked.
+- **Delete** (Rejected page): hides the request from the admin list, but
+  the row stays in the database so its reference can never be used again.
+- **Reuse checks** run in the database (`submit_certificate_request()` in
+  `add-cert-ref-abuse-guard.sql`), not just in the app, and every attempt
+  is logged in `certificate_ref_attempts`:
+  - reference already accepted or pending: 1st attempt shows "already
+    used", the 2nd attempt disables the account
+  - reference rejected: the 1st and 2nd attempts show the "Reference # was
+    rejected" popup, the 3rd attempt disables the account
+  - Counts are per account and are **not** reset when an admin re-enables
+    the account.
+  - A disabled account shows the reason on the admin **Users** page.
+- The reference-format rule and these limits are intentionally not
+  described anywhere in the learner UI.
+
+## 25. Course search and filter
+
+The learner **Courses** page has a search box and category chips.
+Searching starts once a few letters are typed (not mentioned in the UI).
+If nothing matches, the page shows "No courses match your search." and
+then a list of similar courses (or every course they can start if none
+are similar), so it is never empty. Code: `src/pages/Courses.tsx`.
 
 ## Account suspension, deletion and bans
 
