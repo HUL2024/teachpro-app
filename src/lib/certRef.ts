@@ -9,3 +9,6 @@ export function normalizeCertRef(input: string | undefined | null): string | nul
   const cleaned = (input ?? '').replace(/[\s-]/g, '')
   return /^\d{10,}$/.test(cleaned) ? cleaned : null
 }
+
+export const REF_USED_MESSAGE = 'This reference # has already been used. Please check and try again.'
+export const REF_REJECTED_MESSAGE = 'Reference # was rejected, please check and try again.'

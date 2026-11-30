@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import type { ContinueCourse } from './continueCourse'
-import { normalizeCertRef, BAD_REF_MESSAGE } from './certRef'
+import { normalizeCertRef, BAD_REF_MESSAGE, REF_USED_MESSAGE, REF_REJECTED_MESSAGE } from './certRef'
 import type { Learner, AdminAccount, Enrollment, CertificateRequest, Course } from './types'
 import { phoneToAuthEmail, loginInputToAuthEmail, normalizePhoneDigits } from './phoneAuth'
 
@@ -355,6 +355,7 @@ export async function fetchCertRequests(learnerId: string): Promise<CertificateR
     .from('certificate_requests')
     .select('*')
     .eq('learner_id', learnerId)
+    .is('deleted_at', null)
     .order('requested_at', { ascending: true })
   if (error || !data) return []
   return data.map(rowToCertRequest)
@@ -477,53 +478,58 @@ export async function submitFinalAssessmentRemote(
   return { passed: !!data.passed, reset: false, attemptsLeft: 0, score: Number(data.score) }
 }
 
+export type CertRequestCode =
+  | 'ok'
+  | 'bad_format'
+  | 'ref_used'
+  | 'ref_rejected'
+  | 'disabled'
+  | 'already_requested'
+  | 'other'
+
+// All the rules (format, reuse, strikes, auto-disable) run inside the
+// database function submit_certificate_request(); the format check here only
+// saves a round trip.
 export async function requestCertificateRemote(
-  learnerId: string,
+  _learnerId: string,
   courseId: string,
   transactionRef?: string
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; code?: CertRequestCode }> {
   const cleanRef = normalizeCertRef(transactionRef)
-  if (!cleanRef) return { ok: false, error: BAD_REF_MESSAGE }
+  if (!cleanRef) return { ok: false, error: BAD_REF_MESSAGE, code: 'bad_format' }
 
-  // Block a second request for the same course while one is already
-  // pending or issued -- stops accidental double-submission.
-  const { data: existing } = await supabase!
-    .from('certificate_requests')
-    .select('id, status')
-    .eq('learner_id', learnerId)
-    .eq('course_id', courseId)
-    .in('status', ['pending', 'issued'])
-    .maybeSingle()
-  if (existing) {
-    return {
-      ok: false,
-      error:
-        existing.status === 'issued'
-          ? 'You already have a certificate for this course.'
-          : 'You already have a certificate request pending for this course.',
-    }
-  }
-
-  const { error } = await supabase!.from('certificate_requests').insert({
-    learner_id: learnerId,
-    course_id: courseId,
-    transaction_ref: cleanRef,
+  const { data, error } = await supabase!.rpc('submit_certificate_request', {
+    p_course_id: courseId,
+    p_ref: cleanRef,
   })
+  if (error) return { ok: false, error: error.message, code: 'other' }
 
-  if (error) {
-    // Postgres unique_violation -- this transaction reference was already
-    // used on a different certificate request (by anyone).
-    if (error.code === '23505') {
+  const res = (data ?? {}) as { ok?: boolean; code?: string; status?: string }
+  if (res.ok) return { ok: true, code: 'ok' }
+
+  switch (res.code) {
+    case 'bad_format':
+      return { ok: false, error: BAD_REF_MESSAGE, code: 'bad_format' }
+    case 'ref_used':
+      return { ok: false, error: REF_USED_MESSAGE, code: 'ref_used' }
+    case 'ref_rejected':
+      return { ok: false, error: REF_REJECTED_MESSAGE, code: 'ref_rejected' }
+    case 'disabled':
+      return { ok: false, error: DISABLED_LOGIN_MESSAGE, code: 'disabled' }
+    case 'already_requested':
       return {
         ok: false,
-        error: 'This transaction reference has already been used for a certificate request.',
+        code: 'already_requested',
+        error:
+          res.status === 'issued'
+            ? 'You already have a certificate for this course.'
+            : 'You already have a certificate request pending for this course.',
       }
-    }
-    // Check constraint on transaction_ref (database-side copy of the rule).
-    if (error.code === '23514') return { ok: false, error: BAD_REF_MESSAGE }
-    return { ok: false, error: error.message }
+    case 'not_eligible':
+      return { ok: false, error: 'Finish this course before requesting a certificate.', code: 'other' }
+    default:
+      return { ok: false, error: 'Could not submit your request.', code: 'other' }
   }
-  return { ok: true }
 }
 
 // ---------- Course content (read for everyone, write for 'content' admins) ----------
@@ -775,7 +781,12 @@ export async function deleteFinalQuestion(questionId: string) {
 // ---------- Learner account control (super admin only, enforced by RLS) ----------
 
 export async function setLearnerDisabled(learnerId: string, disabled: boolean) {
-  await supabase!.from('learners').update({ is_disabled: disabled }).eq('id', learnerId)
+  // Enabling clears the stored reason. The reference-reuse strike counts are
+  // deliberately NOT reset (see add-cert-ref-abuse-guard.sql).
+  await supabase!
+    .from('learners')
+    .update(disabled ? { is_disabled: true } : { is_disabled: false, disabled_reason: null, disabled_at: null })
+    .eq('id', learnerId)
 }
 
 // Ban: the account is locked with a message at login and the phone number can
@@ -819,6 +830,8 @@ export interface AdminCertRequest {
   issuedAt?: string
   certificateUrl?: string
   rejectionReason?: string
+  rejectedAt?: string
+  deletedAt?: string
 }
 
 export async function fetchAllCertRequestsAdmin(): Promise<AdminCertRequest[]> {
@@ -839,6 +852,8 @@ export async function fetchAllCertRequestsAdmin(): Promise<AdminCertRequest[]> {
     issuedAt: row.issued_at ?? undefined,
     certificateUrl: row.certificate_url ?? undefined,
     rejectionReason: row.rejection_reason ?? undefined,
+    rejectedAt: row.rejected_at ?? undefined,
+    deletedAt: row.deleted_at ?? undefined,
   }))
 }
 
@@ -865,6 +880,22 @@ export async function rejectCertificateRemote(
   if (!data || data.length === 0) {
     return { ok: false, error: 'This request is no longer pending.' }
   }
+  return { ok: true }
+}
+
+// "Delete" a rejected request: it disappears from the admin Rejected page but
+// the row stays in the database, so its reference can never be used again.
+export async function deleteRejectedCertificateRemote(
+  requestId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const { data, error } = await supabase!
+    .from('certificate_requests')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', requestId)
+    .eq('status', 'rejected')
+    .select('id')
+  if (error) return { ok: false, error: error.message }
+  if (!data || data.length === 0) return { ok: false, error: 'Only rejected requests can be deleted.' }
   return { ok: true }
 }
 
@@ -895,6 +926,7 @@ export interface AdminLearnerRow {
   isDisabled: boolean
   accountStatus: 'active' | 'suspended' | 'banned' | 'pending_deletion'
   banReason?: string
+  disabledReason?: string
   deletionScheduledFor?: string
 }
 
@@ -915,6 +947,7 @@ export async function fetchAllLearnersAdmin(): Promise<AdminLearnerRow[]> {
     isDisabled: row.is_disabled ?? false,
     accountStatus: row.account_status ?? 'active',
     banReason: row.ban_reason ?? undefined,
+    disabledReason: row.disabled_reason ?? undefined,
     deletionScheduledFor: row.deletion_scheduled_for ?? undefined,
   }))
 }
