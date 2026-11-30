@@ -1865,7 +1865,8 @@ function LessonForm({
       <p className="text-[10px] text-gray-400 mb-1">
         Leave a blank line between paragraphs. Start a line with "# " for a big heading or "## "
         for a smaller one. Wrap key terms in double asterisks, like **this**, to highlight them
-        in gold.
+        in gold. To show a picture, put ![caption](Google Drive link) on its own line (the caption
+        is optional: ![](link)). The Drive file must be shared as "Anyone with the link".
       </p>
       <textarea value={content} onChange={(e) => setContent(e.target.value)} className="input mt-1 mb-3" rows={6} />
 
