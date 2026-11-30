@@ -221,6 +221,8 @@ CONTENT:
 Every effective lesson starts with a clear plan. A **lesson plan** keeps
 you organized and makes sure every minute of class time is used well.
 
+![A simple lesson plan layout](https://drive.google.com/file/d/your-file-id/view)
+
 ## Why it matters
 Without a plan, lessons can drift off track and students lose focus.
 
