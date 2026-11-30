@@ -380,9 +380,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!currentUser) return { ok: false, error: 'Not logged in.' }
     if (!DEMO_MODE) {
       const res = await api.cancelAccountDeletion()
-      // On success refresh the list; if the database just disabled this
-      // account, refreshing signs them out and leaves the login notice.
-      if (res.ok || res.code === 'disabled') await refreshLiveIdentity(currentUser.id)
+      if (res.ok) await refreshLiveIdentity(currentUser.id)
       return res
     }
     setDemoStatus({ accountStatus: 'active', deletionScheduledFor: undefined })
@@ -587,7 +585,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!cleanRef) return { ok: false, error: BAD_REF_MESSAGE }
     if (!DEMO_MODE) {
       const res = await api.requestCertificateRemote(currentUser.id, courseId, cleanRef)
-      if (res.ok) await refreshLiveIdentity(currentUser.id)
+      // On success refresh the list; if the database just disabled this
+      // account, refreshing signs them out and leaves the login notice.
+      if (res.ok || res.code === 'disabled') await refreshLiveIdentity(currentUser.id)
       return res
     }
     if (
