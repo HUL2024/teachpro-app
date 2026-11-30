@@ -33,11 +33,13 @@ import {
   Eye,
 } from 'lucide-react'
 
-type Tab = 'courses' | 'certificates' | 'users' | 'analytics' | 'admins'
+type Tab = 'courses' | 'certificates' | 'issued' | 'rejected' | 'users' | 'analytics' | 'admins'
 
 const TAB_META: Record<Tab, { label: string; icon: typeof Award }> = {
   courses: { label: 'Courses', icon: BookOpen },
   certificates: { label: 'Certificates', icon: Award },
+  issued: { label: 'Issued', icon: CheckCircle2 },
+  rejected: { label: 'Rejected', icon: XCircle },
   users: { label: 'Users', icon: Users },
   analytics: { label: 'Analytics', icon: BarChart3 },
   admins: { label: 'Admins', icon: ShieldPlus },
@@ -50,6 +52,8 @@ const TAB_META: Record<Tab, { label: string; icon: typeof Award }> = {
 const TAB_PERMISSION: Record<Tab, string> = {
   courses: 'content',
   certificates: 'certificates',
+  issued: 'certificates',
+  rejected: 'certificates',
   users: 'users',
   analytics: 'analytics',
   admins: 'manage_admins',
@@ -65,7 +69,7 @@ export default function AdminDashboard() {
   const permissions = demoMode
     ? ['certificates', 'users', 'analytics', 'manage_admins', 'content']
     : currentAdmin?.permissions || []
-  const availableTabs = (['courses', 'certificates', 'users', 'analytics', 'admins'] as Tab[]).filter(
+  const availableTabs = (['courses', 'certificates', 'issued', 'rejected', 'users', 'analytics', 'admins'] as Tab[]).filter(
     (t) => permissions.includes(TAB_PERMISSION[t])
   )
 
@@ -204,8 +208,9 @@ export default function AdminDashboard() {
           {tab === 'courses' && (
             <CoursesTab demoMode={demoMode} courses={courses} refreshCourses={refreshCourses} />
           )}
-          {tab === 'certificates' && (
+          {(tab === 'certificates' || tab === 'issued' || tab === 'rejected') && (
             <CertificatesTab
+              view={tab === 'certificates' ? 'pending' : tab}
               demoMode={demoMode}
               certRequests={certRequests}
               liveCertRequests={liveCertRequests}
@@ -228,6 +233,7 @@ export default function AdminDashboard() {
 // ---------------- Certificates tab ----------------
 
 function CertificatesTab({
+  view,
   demoMode,
   certRequests,
   liveCertRequests,
@@ -235,6 +241,7 @@ function CertificatesTab({
   currentAdminId,
   courses,
 }: {
+  view: 'pending' | 'issued' | 'rejected'
   demoMode: boolean
   certRequests: ReturnType<typeof useApp>['certRequests']
   liveCertRequests: api.AdminCertRequest[]
@@ -242,6 +249,16 @@ function CertificatesTab({
   currentAdminId?: string
   courses: Course[]
 }) {
+  // Each admin page shows one status. Deleted rejected requests are hidden
+  // here but stay in the database.
+  const shownLive = liveCertRequests.filter((r) => r.status === view && !r.deletedAt)
+  const shownDemo = certRequests.filter((r) => r.status === view)
+  const emptyText =
+    view === 'pending'
+      ? 'No pending certificate requests.'
+      : view === 'issued'
+        ? 'No issued certificates yet.'
+        : 'No rejected requests.'
   const [issuingFor, setIssuingFor] = useState<string | null>(null)
   const [certLink, setCertLink] = useState('')
   const [linkError, setLinkError] = useState('')
@@ -269,6 +286,19 @@ function CertificatesTab({
     await refreshCertRequests()
   }
 
+  async function handleDeleteRejected(requestId: string) {
+    if (
+      !confirm(
+        'Delete this rejected request?\n\nIt will disappear from this page, but the reference number stays on record and can never be used again.'
+      )
+    )
+      return
+    setRejectError('')
+    const res = await api.deleteRejectedCertificateRemote(requestId)
+    if (!res.ok) setRejectError(res.error || 'Could not delete this request.')
+    await refreshCertRequests()
+  }
+
   async function handleConfirmIssue() {
     if (!currentAdminId || !issuingFor) return
     const trimmed = certLink.trim()
@@ -293,7 +323,7 @@ function CertificatesTab({
       )}
 
       {demoMode &&
-        certRequests.map((r) => {
+        shownDemo.map((r) => {
           const course = courses.find((c) => c.id === r.courseId)
           return (
             <div key={r.id} className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm">
@@ -312,15 +342,15 @@ function CertificatesTab({
             </div>
           )
         })}
-      {demoMode && certRequests.length === 0 && (
-        <p className="text-sm text-gray-400 text-center mt-10">No certificate requests yet.</p>
+      {demoMode && shownDemo.length === 0 && (
+        <p className="text-sm text-gray-400 text-center mt-10">{emptyText}</p>
       )}
 
       {rejectError && <p className="text-xs text-red-600">{rejectError}</p>}
 
       {!demoMode && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {liveCertRequests.map((r) => {
+          {shownLive.map((r) => {
             const course = courses.find((c) => c.id === r.courseId)
             return (
               <div key={r.id} className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm">
@@ -332,6 +362,11 @@ function CertificatesTab({
                   Requested {new Date(r.requestedAt).toLocaleString()}
                 </p>
                 {r.transactionRef && <p className="text-xs text-gray-500 mt-1">Ref: {r.transactionRef}</p>}
+                {r.status === 'rejected' && r.rejectedAt && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    Rejected {new Date(r.rejectedAt).toLocaleString()}
+                  </p>
+                )}
                 {r.status === 'rejected' && r.rejectionReason && (
                   <p className="text-xs text-red-600 mt-1">Rejected: {r.rejectionReason}</p>
                 )}
@@ -380,6 +415,15 @@ function CertificatesTab({
                     >
                       {r.status.toUpperCase()}
                     </span>
+                    {r.status === 'rejected' && (
+                      <button
+                        onClick={() => handleDeleteRejected(r.id)}
+                        className="flex items-center gap-1 bg-red-50 text-red-600 border border-red-200 text-xs font-semibold px-3 py-1.5 rounded-lg"
+                      >
+                        <Trash2 size={14} />
+                        Delete
+                      </button>
+                    )}
                     {r.status === 'pending' && (
                       <div className="flex gap-2">
                         <button
@@ -405,8 +449,8 @@ function CertificatesTab({
           })}
         </div>
       )}
-      {!demoMode && liveCertRequests.length === 0 && (
-        <p className="text-sm text-gray-400 text-center mt-10">No certificate requests yet.</p>
+      {!demoMode && shownLive.length === 0 && (
+        <p className="text-sm text-gray-400 text-center mt-10">{emptyText}</p>
       )}
     </div>
   )
@@ -535,6 +579,9 @@ function UsersTab({ demoMode, isSuperAdmin }: { demoMode: boolean; isSuperAdmin:
                   )}
                 </div>
               </div>
+              {l.isDisabled && !banned && l.disabledReason && (
+                <p className="text-[11px] text-red-500 mt-2">Disabled: {l.disabledReason}</p>
+              )}
               {banned && l.banReason && (
                 <p className="text-[11px] text-gray-500 mt-2">Ban reason: {l.banReason}</p>
               )}
