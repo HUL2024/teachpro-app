@@ -97,7 +97,7 @@ interface AppContextValue {
   requestCertificate: (
     courseId: string,
     transactionRef?: string
-  ) => Promise<{ ok: boolean; error?: string }>
+  ) => Promise<{ ok: boolean; error?: string; code?: api.CertRequestCode }>
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -380,7 +380,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!currentUser) return { ok: false, error: 'Not logged in.' }
     if (!DEMO_MODE) {
       const res = await api.cancelAccountDeletion()
-      if (res.ok) await refreshLiveIdentity(currentUser.id)
+      // On success refresh the list; if the database just disabled this
+      // account, refreshing signs them out and leaves the login notice.
+      if (res.ok || res.code === 'disabled') await refreshLiveIdentity(currentUser.id)
       return res
     }
     setDemoStatus({ accountStatus: 'active', deletionScheduledFor: undefined })
@@ -579,7 +581,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   async function requestCertificate(
     courseId: string,
     transactionRef?: string
-  ): Promise<{ ok: boolean; error?: string }> {
+  ): Promise<{ ok: boolean; error?: string; code?: api.CertRequestCode }> {
     if (!currentUser) return { ok: false, error: 'Not logged in.' }
     const cleanRef = normalizeCertRef(transactionRef)
     if (!cleanRef) return { ok: false, error: BAD_REF_MESSAGE }
