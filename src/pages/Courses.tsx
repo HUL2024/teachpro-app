@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { Search, X } from 'lucide-react'
 import TopBar from '../components/TopBar'
 import { stripLessonMarkup } from '../components/LessonContent'
 import { useApp } from '../context/AppContext'
@@ -13,8 +15,26 @@ export default function Courses() {
   const notEnrolled = courses.filter((c) => !enrollments.some((e) => e.courseId === c.id))
   // A course with no final assessment yet is unfinished, so it can't be
   // enrolled in. It still shows (at the bottom) as "Coming soon".
-  const available = notEnrolled.filter((c) => c.finalAssessment.length > 0)
-  const comingSoon = notEnrolled.filter((c) => c.finalAssessment.length === 0)
+  // Search and category filter. Searching only kicks in once enough has been
+  // typed (the threshold is intentionally not shown anywhere in the UI).
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('All')
+  const categories = ['All', ...Array.from(new Set(notEnrolled.map((c) => c.category).filter(Boolean)))]
+  const needle = query.trim().toLowerCase()
+  const searching = needle.length >= 3
+  const matches = (c: (typeof notEnrolled)[number]) => {
+    if (category !== 'All' && c.category !== category) return false
+    if (!searching) return true
+    return (
+      c.title.toLowerCase().includes(needle) ||
+      c.category.toLowerCase().includes(needle) ||
+      stripLessonMarkup(c.description).toLowerCase().includes(needle)
+    )
+  }
+  const filtered = notEnrolled.filter(matches)
+  const filtering = searching || category !== 'All'
+  const available = filtered.filter((c) => c.finalAssessment.length > 0)
+  const comingSoon = filtered.filter((c) => c.finalAssessment.length === 0)
 
   return (
     <div className="pb-24">
@@ -30,6 +50,46 @@ export default function Courses() {
             to study more at the same time.
           </div>
         )}
+        {notEnrolled.length > 0 && (
+          <div className="space-y-2">
+            <div className="relative">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search courses"
+                className="w-full bg-white border border-gray-200 rounded-xl pl-9 pr-9 py-2.5 text-sm text-navy focus:outline-none focus:border-brand-green"
+              />
+              {query && (
+                <button
+                  onClick={() => setQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+            {categories.length > 2 && (
+              <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4">
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    onClick={() => setCategory(cat)}
+                    className={`whitespace-nowrap text-xs font-semibold px-3 py-1.5 rounded-full border ${
+                      category === cat
+                        ? 'bg-brand-green text-white border-brand-green'
+                        : 'bg-white text-gray-600 border-gray-200'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         {courses.length === 0 && (
           <p className="text-sm text-gray-400 text-center mt-10">No courses available yet.</p>
         )}
@@ -37,6 +97,9 @@ export default function Courses() {
           <p className="text-sm text-gray-400 text-center mt-10">
             You're enrolled in every available course. Find them under My Learning.
           </p>
+        )}
+        {filtering && notEnrolled.length > 0 && filtered.length === 0 && (
+          <p className="text-sm text-gray-400 text-center mt-10">No courses match your search.</p>
         )}
         {available.map((c) => {
           return (
