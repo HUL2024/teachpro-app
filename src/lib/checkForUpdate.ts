@@ -73,13 +73,16 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   return { status: 'up_to_date', current: '' }
 }
 
+// The website's download button goes through this Vercel function (see
+// api/download.js), which counts the download and then redirects to the APK.
+const DOWNLOAD_ENDPOINT = '/api/download'
+
 // Web app: lets people who don't have the Android app get it. The website
 // updates itself, so this is what its menu button is for. Uses the newest
-// release's APK; if GitHub's API can't be read (rate limit, etc.), falls back
-// to GitHub's permanent "latest release" download link.
+// release's version number; the download itself always goes through
+// DOWNLOAD_ENDPOINT so it is counted, even if GitHub's API can't be read.
 export async function getApkDownload(): Promise<UpdateCheckResult> {
   if (!GITHUB_REPO) return { status: 'error', message: 'Downloads are not set up yet.' }
-  const fallback = `https://github.com/${GITHUB_REPO}/releases/latest/download/app-debug.apk`
   try {
     const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`)
     if (res.ok) {
@@ -88,7 +91,7 @@ export async function getApkDownload(): Promise<UpdateCheckResult> {
       if (apk) {
         return {
           status: 'download',
-          downloadUrl: apk.browser_download_url,
+          downloadUrl: DOWNLOAD_ENDPOINT,
           version: String(data.tag_name || '').replace(/^v/i, '') || undefined,
         }
       }
@@ -97,7 +100,7 @@ export async function getApkDownload(): Promise<UpdateCheckResult> {
     if (res.status === 404) {
       return { status: 'error', message: 'The Android app has not been published yet. Check back soon.' }
     }
-    return { status: 'download', downloadUrl: fallback }
+    return { status: 'download', downloadUrl: DOWNLOAD_ENDPOINT }
   } catch {
     return { status: 'error', message: 'No internet connection. Check your network and try again.' }
   }
