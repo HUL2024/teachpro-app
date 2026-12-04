@@ -5,6 +5,7 @@ import * as api from '../../lib/supabaseApi'
 import { fetchAllFeedbackAdmin, type AdminFeedbackRow } from '../../lib/feedback'
 import type { Course, Lesson } from '../../lib/types'
 import LessonContent from '../../components/LessonContent'
+import AppInsights from './AppInsights'
 import {
   parseCourseImport,
   COURSE_IMPORT_TEMPLATE,
@@ -689,6 +690,8 @@ function AnalyticsTab({ demoMode, courses }: { demoMode: boolean; courses: Cours
 
   return (
     <div className="space-y-6">
+      <AppInsights />
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatBox label="Total Learners" value={learners.length} />
         <StatBox label="Total Enrollments" value={enrollments.length} />
