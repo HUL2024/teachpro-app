@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext'
 import { BookOpen, CheckCircle2, ListChecks, Award } from 'lucide-react'
 import AccountNotice from '../components/AccountNotice'
 import StreakCard from '../components/StreakCard'
+import AppRatingPrompt from '../components/AppRatingPrompt'
 import Avatar from '../components/Avatar'
 import { useCertificateStatus } from '../lib/useCertificateStatus'
 
@@ -70,6 +71,8 @@ export default function Dashboard() {
       <div className="px-4 mt-4">
         <StreakCard />
       </div>
+
+      <AppRatingPrompt />
 
       <div className="px-4 mt-6">
         <h2 className="font-semibold text-navy mb-2">Continue Learning</h2>

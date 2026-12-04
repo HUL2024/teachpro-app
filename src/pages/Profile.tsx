@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom'
 import TopBar from '../components/TopBar'
 import { useApp } from '../context/AppContext'
 import BadgesGrid from '../components/BadgesGrid'
+import AppRating from '../components/AppRating'
 import { useCertificateStatus } from '../lib/useCertificateStatus'
 import { TIER_RING } from '../lib/streaks'
 import { LogOut, User, ShieldCheck, Camera, FileText, Shield, Info, Menu, Settings, RefreshCw, Download } from 'lucide-react'
@@ -205,6 +206,10 @@ export default function Profile() {
         </div>
 
         <BadgesGrid />
+
+        <div className="mt-4">
+          <AppRating />
+        </div>
 
         <div className="bg-white rounded-2xl p-4 border border-gray-100 shadow-sm space-y-3 mt-4">
           <Row label="Full Name" value={form.fullName} editing={editing} onChange={(v) => setForm((f) => ({ ...f, fullName: v }))} />
