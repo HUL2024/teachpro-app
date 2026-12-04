@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode, useRef 
 import { certificateTier, countIssuedCertificates, activeCourseLimit } from '../lib/streaks'
 import { DEMO_MODE, supabase } from '../lib/supabase'
 import * as api from '../lib/supabaseApi'
+import { recordAppOpen } from '../lib/appAnalytics'
 import type { Learner, AdminAccount, Enrollment, CertificateRequest, Course } from '../lib/types'
 import { COURSES as STATIC_COURSES } from '../data/courses'
 import { normalizePhoneDigits } from '../lib/phoneAuth'
@@ -156,6 +157,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setLiveAdmin(null)
       setLiveEnrollments(enr)
       setLiveCertRequests(certs)
+      // Counts this phone as installed/active (at most once a day; never blocks).
+      void recordAppOpen(identity.learner.id)
       return identity
     }
 
