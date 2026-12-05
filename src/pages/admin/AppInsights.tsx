@@ -46,8 +46,8 @@ export default function AppInsights() {
         <Box label="Downloads (30 days)" value={String(stats.downloads30d)} />
         <Box label="Android Installs" value={String(stats.installsAndroid)} />
         <Box label="Website Users" value={String(stats.installsWeb)} />
-        <Box label="Active (7 days)" value={String(stats.active7d)} />
-        <Box label="Active (30 days)" value={String(stats.active30d)} />
+        <Box label="Active Learners (7 days)" value={String(stats.active7d)} />
+        <Box label="Active Learners (30 days)" value={String(stats.active30d)} />
         <Box label="Opened Once, Never Back" value={String(stats.notReturned)} />
         <Box
           label={`App Rating${stats.ratingCount ? ` (${stats.ratingCount})` : ''}`}
@@ -56,8 +56,8 @@ export default function AppInsights() {
       </div>
 
       <p className="text-[11px] text-gray-400">
-        Downloads count taps on the website's download button. Installs count phones where someone has opened the app
-        and signed in.
+        Downloads count taps on the website's download button. Installs and Website Users count devices (the app and
+        the website on the same phone are separate devices). Active Learners counts each person once.
       </p>
 
       <div>
